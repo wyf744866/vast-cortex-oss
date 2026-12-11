@@ -1,0 +1,30 @@
+# 本地开发：--spring.profiles.active=dev
+# 或环境变量 SPRING_PROFILES_ACTIVE=dev
+# 默认对接仓库 docker-compose 中的 pgvector 库（见 docs/deploy.md）
+
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/vast_cortex}
+    username: ${SPRING_DATASOURCE_USERNAME:vastcortex}
+    password: ${SPRING_DATASOURCE_PASSWORD:vastcortex}
+
+vast-cortex:
+  log:
+    dir: ${VAST_CORTEX_LOG_DIR:${user.home}/logs/vast-cortex}
+  auth:
+    jwt-secret: ${VAST_CORTEX_AUTH_JWT_SECRET:}
+  llm:
+    crypto-key: ${VAST_CORTEX_LLM_CRYPTO_KEY:}
+  rag:
+    # 开源仓不附带内置语料；有外置目录时再设 VAST_CORTEX_KNOWLEDGE_PATH
+    knowledge-path: ${VAST_CORTEX_KNOWLEDGE_PATH:}
+    vector:
+      backend: ${VAST_CORTEX_RAG_VECTOR_BACKEND:pgvector}
+    eval:
+      enabled: ${VAST_CORTEX_RAG_EVAL_ENABLED:false}
+    ingest:
+      warm-up-on-startup: ${VAST_CORTEX_RAG_WARM_UP_ON_STARTUP:false}
+
+logging:
+  level:
+    cn.com.vastbase.vastcortex: DEBUG

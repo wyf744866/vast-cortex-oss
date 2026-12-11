@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.com.vastbase.vastcortex.mcp.mapper.RemoteMcpEndpointMapper">
+
+    <!-- CAS 探活写：期望值作动态 WHERE 条件；updated_at / status 不动 -->
+    <update id="updateProbeCas">
+        UPDATE vast_cortex.vc_remote_mcp
+        SET probe_status = #{d.status},
+            probe_summary = #{d.summaryJson},
+            probe_message = #{d.message},
+            probe_failures = #{d.failures},
+            last_probe_at = #{d.lastProbeAt},
+            last_ok_at = #{d.lastOkAt}
+        WHERE id = #{id}
+        <if test="expectedFailures != null">
+            AND probe_failures = #{expectedFailures}
+        </if>
+        <if test="expectedUpdatedAt != null">
+            AND updated_at = #{expectedUpdatedAt}
+        </if>
+    </update>
+
+</mapper>

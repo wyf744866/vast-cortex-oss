@@ -1,0 +1,228 @@
+:root {
+  color-scheme: light;
+  --vc-accent: #ef7f1e;
+  --vc-accent-hover: #ff821e;
+  --vc-accent-pressed: #d96f12;
+  /* 与 vast-mark / hd_logo 品牌渐变对齐 */
+  --vc-brand: #ff6e19;
+  --vc-brand-mid: #ff7d17;
+  --vc-brand-bright: #ffa512;
+  --vc-info: #2647b1;
+  --vc-bg: #f5f6f8;
+  --vc-surface: #ffffff;
+  --vc-border: #d5d7db;
+  --vc-text: #43485b;
+  --vc-text-strong: #333333;
+  --vc-muted: #747480;
+  --vc-sider: #ffffff;
+  --vc-header-edge: #ef7f1e;
+
+  /* RGB 通道：派生透明度档位，换色只改这里 */
+  --vc-accent-rgb: 239, 127, 30;
+  --vc-info-rgb: 38, 71, 177;
+
+  --vc-accent-wash: rgba(var(--vc-accent-rgb), 0.06);
+  --vc-accent-wash-md: rgba(var(--vc-accent-rgb), 0.08);
+  --vc-accent-wash-lg: rgba(var(--vc-accent-rgb), 0.1);
+  --vc-accent-wash-xl: rgba(var(--vc-accent-rgb), 0.14);
+  --vc-accent-soft: rgba(var(--vc-accent-rgb), 0.15);
+  --vc-accent-ring-soft: rgba(var(--vc-accent-rgb), 0.12);
+  --vc-accent-ring: rgba(var(--vc-accent-rgb), 0.22);
+  --vc-accent-ring-md: rgba(var(--vc-accent-rgb), 0.2);
+  --vc-accent-ring-strong: rgba(var(--vc-accent-rgb), 0.25);
+  --vc-accent-edge: rgba(var(--vc-accent-rgb), 0.45);
+  --vc-info-soft: rgba(var(--vc-info-rgb), 0.08);
+
+  /* 控制台主内容区最大宽度（居中，大屏两侧留白） */
+  --vc-page-max-width: 1520px;
+
+  /* 圆角三档 + 密度档（行操作等） */
+  --vc-radius-card: 12px;
+  --vc-radius-control: 10px;
+  --vc-radius-pill: 999px;
+  --vc-radius-dense: 6px;
+}
+
+/* 全局胶囊徽标（淡底 + 同色文字） */
+.vc-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: var(--vc-radius-pill);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+  background: #f3f4f6;
+  color: #4b5563;
+}
+.vc-badge-success {
+  background: rgba(5, 150, 105, 0.12);
+  color: #047857;
+}
+.vc-badge-warning {
+  background: rgba(217, 119, 6, 0.12);
+  color: #b45309;
+}
+.vc-badge-danger {
+  background: #fef2f2;
+  color: #dc2626;
+}
+.vc-badge-info {
+  background: rgba(37, 99, 235, 0.1);
+  color: #1d4ed8;
+}
+.vc-badge-neutral {
+  background: #f3f4f6;
+  color: #4b5563;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  min-height: 100%;
+  height: 100%;
+  font-family:
+    'Bahnschrift',
+    'DIN Alternate',
+    'Segoe UI',
+    'Source Han Sans SC',
+    'Noto Sans SC',
+    sans-serif;
+  color: var(--vc-text);
+  background: var(--vc-bg);
+  letter-spacing: 0.01em;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+/* 表格行操作描边按钮（API Keys / 模型等共用） */
+.row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.row-act {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 8px;
+  margin: 0;
+  border-radius: var(--vc-radius-dense);
+  border: 1px solid transparent;
+  background: transparent;
+  font-weight: 500;
+  font-size: 13px;
+  line-height: 1;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    opacity 0.15s ease;
+}
+.row-act:focus-visible {
+  outline: 2px solid rgba(67, 72, 91, 0.28);
+  outline-offset: 1px;
+}
+.row-act:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.row-act.row-act-busy:disabled {
+  opacity: 0.75;
+  cursor: wait;
+}
+.row-act-default {
+  color: var(--vc-text);
+  border-color: rgba(67, 72, 91, 0.22);
+}
+.row-act-default:hover:not(:disabled) {
+  color: var(--vc-text-strong);
+  border-color: rgba(67, 72, 91, 0.4);
+  background: rgba(67, 72, 91, 0.06);
+}
+.row-act-default:active:not(:disabled) {
+  color: var(--vc-text-strong);
+  border-color: rgba(67, 72, 91, 0.55);
+  background: rgba(67, 72, 91, 0.12);
+}
+.row-act-accent {
+  color: var(--vc-accent);
+  border-color: rgba(var(--vc-accent-rgb), 0.4);
+}
+.row-act-accent:hover:not(:disabled) {
+  color: var(--vc-accent-pressed);
+  border-color: var(--vc-accent);
+  background: var(--vc-accent-wash-lg);
+}
+.row-act-accent:active:not(:disabled) {
+  background: var(--vc-accent-soft);
+}
+.row-act-info {
+  color: var(--vc-info);
+  border-color: rgba(var(--vc-info-rgb), 0.4);
+}
+.row-act-info:hover:not(:disabled) {
+  color: var(--vc-info);
+  border-color: var(--vc-info);
+  background: var(--vc-info-soft);
+}
+.row-act-danger {
+  color: #dc2626;
+  border-color: rgb(239 68 68 / 0.4);
+}
+.row-act-danger:hover:not(:disabled) {
+  color: #dc2626;
+  border-color: #ef4444;
+  background: rgb(239 68 68 / 0.1);
+}
+.row-act-danger:active:not(:disabled) {
+  color: #b91c1c;
+  background: rgb(239 68 68 / 0.14);
+}
+
+/* 表头列名 + ? 说明（见 tableHeaderTip） */
+.table-th-tip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  vertical-align: middle;
+}
+.table-th-tip-label {
+  line-height: 1.2;
+}
+.table-th-tip-icon {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: #a8adb6;
+  cursor: help;
+  line-height: 0;
+  user-select: none;
+}
+.table-th-tip-icon:hover {
+  color: var(--vc-accent);
+}
+.table-th-tip-svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+}

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.com.vastbase.vastcortex.evaluation.mapper.EvaluationConnectionMapper">
+
+    <!-- CAS 探活写：期望值作动态 WHERE 条件；updated_at 不动 -->
+    <update id="updateProbeCas">
+        UPDATE vast_cortex.vc_evaluation
+        SET probe_status = #{d.status},
+            probe_summary = #{d.summaryJson},
+            probe_message = #{d.message},
+            probe_failures = #{d.failures},
+            last_probe_at = #{d.lastProbeAt},
+            last_ok_at = #{d.lastOkAt}
+        WHERE id = #{id}
+        <if test="expectedFailures != null">
+            AND probe_failures = #{expectedFailures}
+        </if>
+        <if test="expectedUpdatedAt != null">
+            AND updated_at = #{expectedUpdatedAt}
+        </if>
+    </update>
+
+    <select id="listEnabledForProject" resultType="cn.com.vastbase.vastcortex.evaluation.entity.EvaluationConnectionRecord">
+        SELECT e.id               AS id,
+               e.name             AS name,
+               e.type             AS type,
+               e.base_url         AS baseUrl,
+               e.public_key       AS publicKey,
+               e.secret_key       AS secretKey,
+               e.enabled          AS enabled,
+               e.probe_status     AS probeStatus,
+               e.probe_summary    AS probeSummary,
+               e.probe_message    AS probeMessage,
+               e.probe_failures   AS probeFailures,
+               e.last_probe_at    AS lastProbeAt,
+               e.last_ok_at       AS lastOkAt,
+               e.updated_at       AS updatedAt
+        FROM vast_cortex.vc_evaluation e
+        INNER JOIN vast_cortex.vc_evaluation_project p ON p.evaluation_id = e.id
+        WHERE e.enabled = TRUE AND p.project_name = #{projectName}
+        ORDER BY e.name
+    </select>
+
+</mapper>

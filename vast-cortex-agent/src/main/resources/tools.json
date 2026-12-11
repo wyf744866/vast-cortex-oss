@@ -1,0 +1,8 @@
+{
+  "allow": [],
+  "deny": [
+    "write_file",
+    "edit_file",
+    "memory_save"
+  ]
+}

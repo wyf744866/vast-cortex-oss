@@ -1,0 +1,33 @@
+.idea
+.claude
+.cursor
+.vscode
+.tmp*
+.worktrees/
+.superpowers/
+docs/superpowers
+docs/local
+**/.DS_Store
+
+# Frontend
+**/node_modules/
+
+# Maven
+target/
+*.iml
+.classpath
+.project
+.settings/
+.mvn/wrapper/maven-wrapper.jar
+# Manual RAG eval local reports
+**/manual-eval/report-*.json
+# AgentScope Harness 本地工作区
+.vast-cortex-workspace/
+
+packaging/work/
+# full 包介质（体积大 / 含授权，勿提交）；按 openjdk/<arch>/、vastbase/<arch>/ 分层
+packaging/media/**
+!packaging/media/**/
+!packaging/media/**/.gitkeep
+# 介质源 zip（exBase-DTS 离线包，仅本地提取用）
+packaging/exBase-DTS-*.zip

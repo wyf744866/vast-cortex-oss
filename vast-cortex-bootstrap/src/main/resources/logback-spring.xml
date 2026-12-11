@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+    <!-- 注册 %clr / %highlight 等 Spring Boot 着色转换器（IDEA / 终端 Console 用） -->
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+
+    <springProperty name="LOG_DIR" source="vast-cortex.log.dir" defaultValue="${user.home}/logs/vast-cortex"/>
+
+    <!-- 落盘无 ANSI，避免文件里出现转义码 -->
+    <property name="FILE_LOG_PATTERN"
+              value="[%d{HH:mm:ss:SSS}] [%thread] [%level] [%X{jobId:-}] [%X{traceId:-}] - %logger{36} - %msg%n"/>
+    <!-- Console 着色：级别高亮，其余字段淡色/青色，与默认 Boot 风格接近 -->
+    <property name="CONSOLE_LOG_PATTERN"
+              value="%clr([%d{HH:mm:ss:SSS}]){faint} %clr([%thread]){faint} [%highlight(%level)] %clr([%X{jobId:-}]){magenta} %clr([%X{traceId:-}]){magenta} %clr(-){faint} %clr(%logger{36}){cyan} %clr(-){faint} %msg%n${LOG_EXCEPTION_CONVERSION_WORD:-%wEx}"/>
+
+    <appender name="Console" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder>
+            <pattern>${CONSOLE_LOG_PATTERN}</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <appender name="RollingFile" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${LOG_DIR}/vast-cortex.log</file>
+        <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
+            <level>INFO</level>
+        </filter>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_DIR}/vast-cortex-%d{yyyy-MM-dd}-%i.log</fileNamePattern>
+            <maxFileSize>100MB</maxFileSize>
+            <maxHistory>7</maxHistory>
+            <totalSizeCap>3GB</totalSizeCap>
+        </rollingPolicy>
+        <encoder>
+            <pattern>${FILE_LOG_PATTERN}</pattern>
+            <charset>UTF-8</charset>
+        </encoder>
+    </appender>
+
+    <root level="INFO">
+        <appender-ref ref="Console"/>
+        <appender-ref ref="RollingFile"/>
+    </root>
+</configuration>

@@ -1,0 +1,132 @@
+server:
+  port: 18085
+
+spring:
+  application:
+    name: vast-cortex
+  servlet:
+    multipart:
+      # 与 SkillPackageLoader.MAX_UPLOAD_BYTES（10 MiB）同源
+      max-file-size: 10MB
+      max-request-size: 10MB
+  autoconfigure:
+    exclude:
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiChatAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiEmbeddingAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiImageAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiAudioSpeechAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiAudioTranscriptionAutoConfiguration
+      - org.springframework.ai.model.openai.autoconfigure.OpenAiModerationAutoConfiguration
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/postgres}
+    username: ${SPRING_DATASOURCE_USERNAME:postgres}
+    password: ${SPRING_DATASOURCE_PASSWORD:postgres}
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    schemas: vast_cortex
+    default-schema: vast_cortex
+    # 存量库已手工建过表、尚无 flyway_schema_history 时改为 true，并确认 baseline-version=1
+    # baseline-on-migrate: true
+    # baseline-version: 1
+
+mybatis-plus:
+  # XML 落在各模块 resources/mapper/<模块>/，classpath* 聚合跨 jar 扫描
+  mapper-locations: classpath*:/mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    banner: false
+    db-config:
+      # 仅作用于 MP 生成的 CRUD SQL；手写 XML 语句自带 vast_cortex. 前缀（设计 D8 双轨约定）
+      schema: vast_cortex
+
+vast-cortex:
+  # 日志落盘目录（logback-spring.xml 经 springProperty 解析）。
+  # 本地/单测默认写用户目录；发行包 assembly/config 覆盖为发行包根 ./logs。
+  log:
+    dir: ${VAST_CORTEX_LOG_DIR:${user.home}/logs/vast-cortex}
+  # 访问日志（/api/** 与 /v1/**）：异常调用（status >= 400）100% 打印；
+  # 成功请求按 sample-rate 采样，取值 [0,1]，0 表示成功请求全部不打。
+  access-log:
+    sample-rate: ${VAST_CORTEX_ACCESS_LOG_SAMPLE_RATE:0.1}
+  auth:
+    # 可选。非空优先；为空则从库加载或首启自动生成并落库（见 VcAuthSecretResolver）。
+    jwt-secret: ${VAST_CORTEX_AUTH_JWT_SECRET:}
+  llm:
+    # API Key 加密主密钥（Base64，解码后须 32 字节）。可选：为空则首启写入 vc_auth_secret(id=llm-crypto)。
+    crypto-key: ${VAST_CORTEX_LLM_CRYPTO_KEY:}
+    connect-timeout: ${VAST_CORTEX_LLM_CONNECT_TIMEOUT:10s}
+    read-timeout: ${VAST_CORTEX_LLM_READ_TIMEOUT:5m}
+    # 流式：等上游响应头/首字节；body 拷贝另有空闲超时
+    stream-first-byte-timeout: ${VAST_CORTEX_LLM_STREAM_FIRST_BYTE_TIMEOUT:60s}
+    stream-idle-timeout: ${VAST_CORTEX_LLM_STREAM_IDLE_TIMEOUT:60s}
+    # 流式拷贝总时长上限（MVC 异步超时）；空闲中断由 watchdog 负责，另见 stream-idle-timeout
+    stream-max-duration: ${VAST_CORTEX_LLM_STREAM_MAX_DURATION:30m}
+    # StreamingResponseBody / 流式首字节所用线程池大小，须 >= 1
+    gateway-async-pool-size: ${VAST_CORTEX_LLM_GATEWAY_ASYNC_POOL_SIZE:64}
+    # 按 project（API Key 名）每分钟请求上限；0 表示关闭限流。入口 RPM ≠ 上游限流。
+    gateway-rate-limit-per-minute: ${VAST_CORTEX_LLM_GATEWAY_RATE_LIMIT_PER_MINUTE:0}
+    # HTTP 网关 failover 冷却（连接失败 / 5xx / 429）；<=0 关闭
+    gateway-failover-cooldown: ${VAST_CORTEX_LLM_GATEWAY_FAILOVER_COOLDOWN:10s}
+    chat:
+      retry:
+        # 含首次，共最多 3 次；仅 5xx / 网络可重试（覆盖 Spring AI 默认 10 次 + 180s）
+        max-attempts: ${VAST_CORTEX_LLM_CHAT_RETRY_MAX_ATTEMPTS:3}
+        initial-interval: ${VAST_CORTEX_LLM_CHAT_RETRY_INITIAL_INTERVAL:2s}
+        multiplier: ${VAST_CORTEX_LLM_CHAT_RETRY_MULTIPLIER:5.0}
+        max-interval: ${VAST_CORTEX_LLM_CHAT_RETRY_MAX_INTERVAL:3m}
+    embedding:
+      retry:
+        # 含首次，共最多 3 次；仅 5xx / 网络可重试（4xx 含 429 不重试）
+        max-attempts: ${VAST_CORTEX_LLM_EMBEDDING_RETRY_MAX_ATTEMPTS:3}
+        initial-interval: ${VAST_CORTEX_LLM_EMBEDDING_RETRY_INITIAL_INTERVAL:2s}
+        multiplier: ${VAST_CORTEX_LLM_EMBEDDING_RETRY_MULTIPLIER:5.0}
+        max-interval: ${VAST_CORTEX_LLM_EMBEDDING_RETRY_MAX_INTERVAL:3m}
+  rag:
+    # 外置语料目录（相对进程 CWD）。开发时建议在仓库根启动，或显式设置 VAST_CORTEX_KNOWLEDGE_PATH。
+    knowledge-path: ${VAST_CORTEX_KNOWLEDGE_PATH:./knowledge}
+    # 向量后端必填。开源试用推荐 pgvector。
+    vector:
+      backend: ${VAST_CORTEX_RAG_VECTOR_BACKEND:pgvector}
+    search:
+      # top-k 2 时正确规则进不进前二近似抛硬币（同类对象时好时坏的根因之一）；5 给足余量
+      rule-top-k: ${VAST_CORTEX_RAG_RULE_TOP_K:5}
+      # 过滤纯噪声命中（错库/无关规则）；勿设高——中文规则+中英混合 query 余弦相似度普遍偏低
+      score-threshold: ${VAST_CORTEX_RAG_SCORE_THRESHOLD:0.3}
+      manual-top-k: ${VAST_CORTEX_RAG_MANUAL_TOP_K:3}
+    ingest:
+      warm-up-on-startup: ${VAST_CORTEX_RAG_WARM_UP_ON_STARTUP:true}
+      # VectorStore.add 每批文档数（先整批 embed 再写库）；调小可降低单次 embedding 负载
+      embed-batch-size: ${VAST_CORTEX_RAG_EMBED_BATCH_SIZE:64}
+      # ingest embedding 仅失败时退避重试；attempts=1 关闭额外重试
+      embed-retry-max-attempts: ${VAST_CORTEX_RAG_EMBED_RETRY_MAX_ATTEMPTS:4}
+      embed-retry-initial-exponent: ${VAST_CORTEX_RAG_EMBED_RETRY_INITIAL_EXPONENT:3}
+  agent:
+    user-id-header: X-User-Id
+    session-id-header: X-Session-Id
+    tenant-id-header: X-Tenant-Id
+    default-tenant-id: default
+    schema-name: vast_cortex
+    session-table-name: vc_sessions
+    skills-table-name: vc_skills
+    skill-resources-table-name: vc_skill_resources
+    classpath-skills-root: skills
+    workspace-dir: ${VAST_CORTEX_AGENT_WORKSPACE_DIR:.vast-cortex-workspace}
+    # Agent Protocol 任务仓（相对 workspace-dir，或绝对路径）；部署须挂持久卷
+    agent-protocol-task-dir: ${VAST_CORTEX_AGENT_PROTOCOL_TASK_DIR:_agent_protocol}
+    # 控制台会话展示层保留量；0 = 不限制
+    session-history:
+      retention-max-per-user: ${VAST_CORTEX_AGENT_SESSION_RETENTION_MAX_PER_USER:500}
+      pinned-max-per-user: ${VAST_CORTEX_AGENT_SESSION_PINNED_MAX_PER_USER:50}
+      message-retention-max-per-session: ${VAST_CORTEX_AGENT_MESSAGE_RETENTION_MAX_PER_SESSION:1000}
+    sse:
+      tool-output-max-chars: ${VAST_CORTEX_AGENT_SSE_TOOL_OUTPUT_MAX_CHARS:2000}
+    # 会话 LLM 调用策略：输出预算 max_tokens（思考型模型思考与回答共享预算，不传受端点默认上限约束）。
+    # 0 = 不传该字段；端点输出上限低于默认值的环境须显式下调或置 0。
+    chat:
+      max-tokens: ${VAST_CORTEX_AGENT_CHAT_MAX_TOKENS:16384}
+
+logging:
+  level:
+    cn.com.vastbase.vastcortex: INFO

@@ -1,0 +1,42 @@
+# 本地 / 私有化最小编排：PostgreSQL（pgvector）+ VastCortex
+# 用法：
+#   1) 先构建镜像：./packaging/build-app.sh && IMAGE_TAG=vast-cortex:local ./packaging/build-image.sh
+#   2) docker compose up -d
+# 控制台：http://localhost:18085/console/
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: vast_cortex
+      POSTGRES_USER: vastcortex
+      POSTGRES_PASSWORD: vastcortex
+    ports:
+      - "5432:5432"
+    volumes:
+      - vc_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vastcortex -d vast_cortex"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    image: ${IMAGE_TAG:-vast-cortex:local}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "18085:18085"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/vast_cortex
+      SPRING_DATASOURCE_USERNAME: vastcortex
+      SPRING_DATASOURCE_PASSWORD: vastcortex
+      VAST_CORTEX_RAG_VECTOR_BACKEND: pgvector
+      SERVER_PORT: "18085"
+    # 如需覆盖配置，取消注释并挂载本地目录：
+    # volumes:
+    #   - ./assembly/config:/app/config:ro
+
+volumes:
+  vc_pgdata:

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.com.vastbase.vastcortex.llm.mapper.SystemModelMapper">
+
+    <!-- 清空模型指向：fallbacks 经 TypeHandler 绑定（PG jsonb / H2 TEXT 双兼容，字面量 ::jsonb 在 H2 不可用） -->
+    <update id="clearModel">
+        UPDATE vast_cortex.vc_system_model
+        SET model_id = NULL,
+            fallbacks = #{fallbacks, typeHandler=cn.com.vastbase.vastcortex.common.typehandler.JsonbListTypeHandler},
+            updated_at = CURRENT_TIMESTAMP
+        WHERE alias = #{alias}
+    </update>
+
+    <update id="replaceFallbacks">
+        UPDATE vast_cortex.vc_system_model
+        SET fallbacks = #{fallbacks, typeHandler=cn.com.vastbase.vastcortex.common.typehandler.JsonbListTypeHandler},
+            updated_at = CURRENT_TIMESTAMP
+        WHERE alias = #{alias}
+    </update>
+
+</mapper>

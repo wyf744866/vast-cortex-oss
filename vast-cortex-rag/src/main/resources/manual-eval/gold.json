@@ -1,0 +1,170 @@
+[
+  {
+    "id": "ref-pg-aggregate",
+    "query": "PG_AGGREGATE 系统表",
+    "target_version": "3.0.9",
+    "doc_type": "reference",
+    "expect_any": ["PG_AGGREGATE", "pg_aggregate"]
+  },
+  {
+    "id": "ref-pg-am",
+    "query": "PG_AM 访问方法",
+    "target_version": "3.0.9",
+    "doc_type": "reference",
+    "expect_any": ["PG_AM", "pg_am"]
+  },
+  {
+    "id": "ref-gs-matview",
+    "query": "GS_MATVIEW 物化视图",
+    "target_version": "3.0.9",
+    "doc_type": "reference",
+    "expect_any": ["GS_MATVIEW", "物化视图"]
+  },
+  {
+    "id": "ref-gs-recyclebin",
+    "query": "GS_RECYCLEBIN 回收站",
+    "target_version": "3.0.9",
+    "doc_type": "reference",
+    "expect_any": ["GS_RECYCLEBIN", "回收站"]
+  },
+  {
+    "id": "ref-abort",
+    "query": "ABORT 事务回滚语法",
+    "target_version": "3.0.9",
+    "doc_type": "reference",
+    "expect_any": ["ABORT", "ROLLBACK"]
+  },
+  {
+    "id": "ref-alter-aggregate",
+    "query": "ALTER AGGREGATE",
+    "target_version": "3.0.9",
+    "doc_type": "reference",
+    "expect_any": ["ALTER AGGREGATE", "聚合函数"]
+  },
+  {
+    "id": "ref-fulltext",
+    "query": "全文检索 词典",
+    "target_version": "3.0.9",
+    "doc_type": "reference",
+    "expect_any": ["全文检索", "词典"]
+  },
+  {
+    "id": "ref-gin",
+    "query": "GIN 索引",
+    "target_version": "3.0.9",
+    "doc_type": "reference",
+    "expect_any": ["GIN", "索引"]
+  },
+  {
+    "id": "ref-guc-memory",
+    "query": "GUC 内存 资源消耗",
+    "target_version": "3.0.9",
+    "doc_type": "reference",
+    "expect_any": ["内存", "shared_buffers", "资源消耗"]
+  },
+  {
+    "id": "ref-guc-wal",
+    "query": "预写式日志 WAL 检查点",
+    "target_version": "3.0.9",
+    "doc_type": "reference",
+    "expect_any": ["预写式日志", "检查点", "WAL", "wal_"]
+  },
+  {
+    "id": "compat-oracle-number",
+    "query": "Oracle NUMBER 数据类型",
+    "target_version": "3.0.9",
+    "doc_type": "compat",
+    "expect_any": ["NUMBER", "Oracle"]
+  },
+  {
+    "id": "compat-oracle-clob",
+    "query": "Oracle CLOB 数据类型",
+    "target_version": "3.0.9",
+    "doc_type": "compat",
+    "expect_any": ["CLOB", "CLOB数据类型"]
+  },
+  {
+    "id": "compat-oracle-dbms-output",
+    "query": "DBMS_OUTPUT 内置包",
+    "target_version": "3.0.9",
+    "doc_type": "compat",
+    "expect_any": ["DBMS_OUTPUT", "PUT_LINE"]
+  },
+  {
+    "id": "compat-oracle-dbms-lob",
+    "query": "DBMS_LOB",
+    "target_version": "3.0.9",
+    "doc_type": "compat",
+    "expect_any": ["DBMS_LOB"]
+  },
+  {
+    "id": "compat-mysql-alter-table",
+    "query": "MySQL ALTER TABLE 兼容",
+    "target_version": "3.0.9",
+    "doc_type": "compat",
+    "expect_any": ["ALTER TABLE", "MySQL"]
+  },
+  {
+    "id": "compat-mysql-utf8mb4",
+    "query": "UTF8MB4 字符集",
+    "target_version": "3.0.9",
+    "doc_type": "compat",
+    "expect_any": ["UTF8MB4", "utf8mb4"]
+  },
+  {
+    "id": "compat-mysql-json-operator",
+    "query": "MySQL JSON 操作符",
+    "target_version": "3.0.9",
+    "doc_type": "compat",
+    "expect_any": ["JSON", "JSONB", "操作符"]
+  },
+  {
+    "id": "admin-vsql",
+    "query": "使用 vsql 连接数据库",
+    "target_version": "3.0.9",
+    "doc_type": "admin",
+    "expect_any": ["vsql", "连接"]
+  },
+  {
+    "id": "admin-upsert",
+    "query": "UPSERT 功能",
+    "target_version": "3.0.9",
+    "doc_type": "admin",
+    "expect_any": ["UPSERT", "upsert"]
+  },
+  {
+    "id": "admin-vb-dump",
+    "query": "vb_dump 逻辑备份",
+    "target_version": "3.0.9",
+    "doc_type": "admin",
+    "expect_any": ["vb_dump", "逻辑备份"]
+  },
+  {
+    "id": "admin-vb-basebackup",
+    "query": "vb_basebackup 物理备份",
+    "target_version": "3.0.9",
+    "doc_type": "admin",
+    "expect_any": ["vb_basebackup", "物理备份"]
+  },
+  {
+    "id": "admin-pitr",
+    "query": "PITR 指定时间点恢复",
+    "target_version": "3.0.9",
+    "doc_type": "admin",
+    "expect_any": ["PITR", "时间点", "恢复"]
+  },
+  {
+    "id": "admin-flashback",
+    "query": "闪回表 闪回查询",
+    "target_version": "3.0.9",
+    "doc_type": "admin",
+    "expect_any": ["闪回", "闪回表", "闪回查询"]
+  },
+  {
+    "id": "admin-ha",
+    "query": "高可用集群",
+    "target_version": "3.0.9",
+    "doc_type": "admin",
+    "expect_any": ["高可用", "集群"]
+  }
+]

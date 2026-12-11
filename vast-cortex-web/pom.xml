@@ -1,0 +1,123 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>cn.com.vastbase.vastcortex</groupId>
+        <artifactId>vast-cortex</artifactId>
+        <version>0.1.0-SNAPSHOT</version>
+    </parent>
+
+    <artifactId>vast-cortex-web</artifactId>
+    <name>vast-cortex-web</name>
+    <description>端侧 AI 控制台 SPA（静态资源打入 jar：classpath:/static/console/）</description>
+
+    <properties>
+        <!-- 构建机需预装该版本 node/npm（与 package.json engines 对齐）：Jenkins agent 镜像据此安装 -->
+        <node.version>v20.18.0</node.version>
+        <npm.version>10.8.2</npm.version>
+        <!-- npm 依赖安装源：默认 npmmirror；内网 Nexus 可用 -Dnpm.registry.url=... 覆盖 -->
+        <npm.registry.url>https://registry.npmmirror.com</npm.registry.url>
+        <!-- executable 由 os profile 决定：Linux(=Jenkins) → npm，Windows 本地 → npm.cmd -->
+        <npm.executable>npm</npm.executable>
+    </properties>
+
+    <build>
+        <plugins>
+            <!-- 不再由 frontend-maven-plugin 下载 node：直接调系统 PATH 中的 npm 构建前端 -->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>3.1.0</version>
+                <executions>
+                    <execution>
+                        <id>npm-ci</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>exec</goal>
+                        </goals>
+                        <configuration>
+                            <executable>${npm.executable}</executable>
+                            <workingDirectory>${project.basedir}</workingDirectory>
+                            <arguments>
+                                <argument>ci</argument>
+                                <argument>--registry</argument>
+                                <argument>${npm.registry.url}</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>npm-build</id>
+                        <phase>generate-resources</phase>
+                        <goals>
+                            <goal>exec</goal>
+                        </goals>
+                        <configuration>
+                            <executable>${npm.executable}</executable>
+                            <workingDirectory>${project.basedir}</workingDirectory>
+                            <arguments>
+                                <argument>run</argument>
+                                <argument>build</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
+    </build>
+
+    <profiles>
+        <profile>
+            <id>windows-npm</id>
+            <activation>
+                <os>
+                    <family>windows</family>
+                </os>
+            </activation>
+            <properties>
+                <npm.executable>npm.cmd</npm.executable>
+            </properties>
+        </profile>
+        <!-- 传入 -Dnode.home 时激活：只影响本模块 npm 子进程，不改 Agent 默认 Node -->
+        <profile>
+            <id>node-home</id>
+            <activation>
+                <property>
+                    <name>node.home</name>
+                </property>
+            </activation>
+            <properties>
+                <npm.executable>${node.home}/bin/npm</npm.executable>
+            </properties>
+            <build>
+                <plugins>
+                    <plugin>
+                        <groupId>org.codehaus.mojo</groupId>
+                        <artifactId>exec-maven-plugin</artifactId>
+                        <executions>
+                            <!-- 与主构建同 id，合并进 npm-ci / npm-build；npm shebang 依赖 PATH 里的 node -->
+                            <execution>
+                                <id>npm-ci</id>
+                                <configuration>
+                                    <environmentVariables>
+                                        <PATH>${node.home}/bin${path.separator}${env.PATH}</PATH>
+                                    </environmentVariables>
+                                </configuration>
+                            </execution>
+                            <execution>
+                                <id>npm-build</id>
+                                <configuration>
+                                    <environmentVariables>
+                                        <PATH>${node.home}/bin${path.separator}${env.PATH}</PATH>
+                                    </environmentVariables>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
+</project>

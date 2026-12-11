@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.com.vastbase.vastcortex.evaluation.mapper.EvaluationProjectMapper">
+
+    <select id="findOtherEnabledIdBoundToProject" resultType="java.lang.String">
+        SELECT e.id
+        FROM vast_cortex.vc_evaluation e
+        INNER JOIN vast_cortex.vc_evaluation_project p ON p.evaluation_id = e.id
+        WHERE e.enabled = TRUE AND p.project_name = #{projectName}
+        <if test="excludeEvaluationId != null and excludeEvaluationId != ''">
+            AND e.id &lt;&gt; #{excludeEvaluationId}
+        </if>
+        LIMIT 1
+    </select>
+
+    <select id="countBindingForProject" resultType="int">
+        SELECT COUNT(1) FROM vast_cortex.vc_evaluation_project WHERE project_name = #{projectName}
+    </select>
+
+</mapper>
