@@ -2,9 +2,9 @@
 
 > VastCortex（海量智能中枢）是可私有化部署的 Agent 基础设施管理平台：统一装配模型、知识库、MCP 与 Skill；提供 OpenAI 兼容对话网关，以及自建编排智能体（控制台会话 + AG-UI / Agent Protocol）。上层应用复用装配与推理，业务 Agent 仍各自建设。
 
-**开源发布方：北京海量数据技术股份有限公司** · 协议：[Apache License 2.0](LICENSE) · 版权声明见 [NOTICE](NOTICE)
+协议：[Apache License 2.0](LICENSE) · 版权：[NOTICE](NOTICE)（北京海量数据技术股份有限公司）
 
-产品介绍：**[HTML](docs/产品介绍-海量智能中枢.html)** · [Markdown](docs/产品介绍-海量智能中枢.md)
+产品介绍：**[在线预览](https://wyf744866.github.io/vast-cortex-oss/产品介绍-海量智能中枢.html)** · [Markdown](docs/产品介绍-海量智能中枢.md)
 
 ## 产品概述
 
@@ -300,7 +300,7 @@ Vite 将 `/api` 代理到 `http://localhost:18085`。
 
 ## 文档索引
 
-- **产品介绍**：[HTML](docs/产品介绍-海量智能中枢.html) · [Markdown](docs/产品介绍-海量智能中枢.md)
+- **产品介绍**：[在线预览](https://wyf744866.github.io/vast-cortex-oss/产品介绍-海量智能中枢.html) · [Markdown](docs/产品介绍-海量智能中枢.md) · [源码 HTML](docs/产品介绍-海量智能中枢.html)
 - **部署**：[docs/deploy.md](docs/deploy.md)
 - 安装与操作：[docs/manual.md](docs/manual.md)（若仓库提供）
 
@@ -310,7 +310,7 @@ Vite 将 `/api` 代理到 `http://localhost:18085`。
 
 ## 开源协议与署名
 
-本仓库由 **北京海量数据技术股份有限公司** 以开源形式发布。
+版权归 **北京海量数据技术股份有限公司**，以 Apache-2.0 开源。
 
 | 文件 | 说明 |
 |------|------|
