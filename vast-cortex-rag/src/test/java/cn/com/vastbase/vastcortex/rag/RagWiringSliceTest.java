@@ -24,12 +24,13 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 import javax.sql.DataSource;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
 /**
  * rag 切片装配测试：组件扫描 {@code cn.com.vastbase.vastcortex.rag} 全部 {@code @Component}/{@code @Service}
- * 能否成袋装好、协调器能否构造两个 {@code VectorCorpusLifecycle}。
+ * 能否成袋装好；开源版不预置 BUNDLED {@code rule}/{@code manual}。
  * <p>
  * 防再犯：{@code VectorCorpusLifecycle} 由 {@link VectorIndexIngestor} 构造、不得是组件扫描 Bean。
  * <p>
@@ -124,9 +125,9 @@ class RagWiringSliceTest {
     private KnowledgeRetrieve knowledgeRetrieve;
 
     @Test
-    void ragSliceBootsAndWiresBothCorpora() {
-        assertTrue(ingestor.registeredCorpora().contains(BundledCorpusKeys.RULE));
-        assertTrue(ingestor.registeredCorpora().contains(BundledCorpusKeys.MANUAL));
+    void ragSliceBootsWithoutBundledCorpora() {
+        assertFalse(ingestor.registeredCorpora().contains(BundledCorpusKeys.RULE));
+        assertFalse(ingestor.registeredCorpora().contains(BundledCorpusKeys.MANUAL));
         // 编排与对外契约也被装配出来
         assertTrue(knowledgeRetrieve instanceof HybridKnowledgeRetrieve);
     }
