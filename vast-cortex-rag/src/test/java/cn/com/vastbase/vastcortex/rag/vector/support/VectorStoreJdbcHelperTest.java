@@ -141,4 +141,33 @@ class VectorStoreJdbcHelperTest {
         verify(jdbc).execute("DROP TABLE IF EXISTS " + FQN);
         verify(jdbc, never()).execute("DROP TABLE " + FQN);
     }
+
+    @Test
+    void deleteFileOtherGenerationsFiltersByFileIdAndRebuildId() {
+        when(jdbc.update(anyString(), eq("42"), eq("keep-gen"))).thenReturn(4);
+        assertEquals(4, helper.deleteFileOtherGenerations(FQN, "42", "keep-gen"));
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).update(sql.capture(), eq("42"), eq("keep-gen"));
+        assertTrue(sql.getValue().contains("file_id"));
+        assertTrue(sql.getValue().contains("IS DISTINCT FROM"));
+    }
+
+    @Test
+    void deleteFileGenerationFiltersByFileIdAndRebuildId() {
+        when(jdbc.update(anyString(), eq("42"), eq("fail-gen"))).thenReturn(1);
+        assertEquals(1, helper.deleteFileGeneration(FQN, "42", "fail-gen"));
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).update(sql.capture(), eq("42"), eq("fail-gen"));
+        assertTrue(sql.getValue().contains("file_id"));
+        assertTrue(sql.getValue().contains("rebuild_id"));
+    }
+
+    @Test
+    void deleteByFileFiltersByFileId() {
+        when(jdbc.update(anyString(), eq("42"))).thenReturn(7);
+        assertEquals(7, helper.deleteByFile(FQN, "42"));
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+        verify(jdbc).update(sql.capture(), eq("42"));
+        assertTrue(sql.getValue().contains("file_id"));
+    }
 }

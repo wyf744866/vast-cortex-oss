@@ -2,6 +2,8 @@ import http from '@/api/http'
 import type {
   RagCorpusCreateBody,
   RagCorpusDetail,
+  RagCorpusDocumentActionResult,
+  RagCorpusDocumentPage,
   RagCorpusPatchBody,
   RagImportResponse,
   RagIndexStatus,
@@ -9,6 +11,13 @@ import type {
   RagSearchRequest,
   RagSearchResponse,
 } from '@/types/admin'
+
+export interface ListCorpusDocumentsQuery {
+  status?: string
+  keyword?: string
+  page?: number
+  pageSize?: number
+}
 
 export function getRagAggregateStatus(): Promise<RagIndexStatus> {
   return http.get<RagIndexStatus>('/rag').then((r) => r.data)
@@ -62,4 +71,64 @@ export function searchRag(body: RagSearchRequest): Promise<RagSearchResponse> {
 
 export function listParserExtensions(): Promise<RagParserExtensions> {
   return http.get<RagParserExtensions>('/rag/parsers').then((r) => r.data)
+}
+
+function corpusDocumentsPath(key: string, suffix = ''): string {
+  const base = `/rag/corpora/${encodeURIComponent(key)}/documents`
+  return suffix === '' ? base : `${base}${suffix}`
+}
+
+export function listCorpusDocuments(
+  key: string,
+  query: ListCorpusDocumentsQuery = {},
+): Promise<RagCorpusDocumentPage> {
+  return http
+    .get<RagCorpusDocumentPage>(corpusDocumentsPath(key), { params: query })
+    .then((r) => r.data)
+}
+
+export function parseCorpusDocuments(
+  key: string,
+  ids: string[],
+): Promise<RagCorpusDocumentActionResult> {
+  return http
+    .post<RagCorpusDocumentActionResult>(corpusDocumentsPath(key, '/parse'), { ids })
+    .then((r) => r.data)
+}
+
+export function parsePendingCorpusDocuments(key: string): Promise<RagCorpusDocumentActionResult> {
+  return http
+    .post<RagCorpusDocumentActionResult>(corpusDocumentsPath(key, '/parse-pending'))
+    .then((r) => r.data)
+}
+
+export function indexCorpusDocuments(
+  key: string,
+  ids: string[],
+): Promise<RagCorpusDocumentActionResult> {
+  return http
+    .post<RagCorpusDocumentActionResult>(corpusDocumentsPath(key, '/index'), { ids })
+    .then((r) => r.data)
+}
+
+export function indexPendingCorpusDocuments(key: string): Promise<RagCorpusDocumentActionResult> {
+  return http
+    .post<RagCorpusDocumentActionResult>(corpusDocumentsPath(key, '/index-pending'))
+    .then((r) => r.data)
+}
+
+export function reindexAllCorpusDocuments(key: string): Promise<RagCorpusDocumentActionResult> {
+  return http
+    .post<RagCorpusDocumentActionResult>(corpusDocumentsPath(key, '/reindex-all'))
+    .then((r) => r.data)
+}
+
+export function reparseCorpusDocument(key: string, id: string): Promise<RagCorpusDocumentActionResult> {
+  return http
+    .post<RagCorpusDocumentActionResult>(corpusDocumentsPath(key, `/${encodeURIComponent(id)}/reparse`))
+    .then((r) => r.data)
+}
+
+export function deleteCorpusDocument(key: string, id: string): Promise<void> {
+  return http.delete(corpusDocumentsPath(key, `/${encodeURIComponent(id)}`)).then(() => undefined)
 }

@@ -13,8 +13,8 @@ import java.util.Map;
 public class MdDocumentParser implements DocumentParser {
 
     @Override
-    public String extension() {
-        return "md";
+    public List<String> extensions() {
+        return List.of("md", "markdown");
     }
 
     @Override

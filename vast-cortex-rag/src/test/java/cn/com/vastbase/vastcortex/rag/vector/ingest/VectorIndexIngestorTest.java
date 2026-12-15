@@ -81,6 +81,8 @@ class VectorIndexIngestorTest {
 
     @Test
     void requestRebuildWithoutEmbeddingThrowsUnavailable() {
+        when(corpusRegistry.find(BundledCorpusKeys.MANUAL)).thenReturn(Optional.of(
+                bundled(BundledCorpusKeys.MANUAL, "manual", ChunkPolicyType.MANUAL_PDF_STRUCTURE)));
         VectorIndexIngestor ingestor = newIngestor(Optional.empty());
         ingestor.syncLifecyclesFromRegistry();
         assertThrows(VastCortexLLMUnavailableException.class,
@@ -88,7 +90,30 @@ class VectorIndexIngestorTest {
     }
 
     @Test
+    void managedRebuildThrowsConflict() {
+        CorpusKey demo = CorpusKey.of("demo_kb");
+        CorpusDefinition managed = new CorpusDefinition(
+                demo,
+                "demo",
+                "",
+                CorpusOrigin.MANAGED,
+                "demo_kb",
+                List.of(),
+                ChunkPolicy.of(ChunkPolicyType.GENERIC_TOKEN),
+                0,
+                0,
+                true,
+                false);
+        when(corpusRegistry.find(demo)).thenReturn(Optional.of(managed));
+        VectorIndexIngestor ingestor = newIngestor();
+        assertThrows(VastCortexConflictException.class,
+                () -> ingestor.requestRebuild(demo, false));
+    }
+
+    @Test
     void requestRebuildWhileBuildingThrowsConflict() {
+        when(corpusRegistry.find(BundledCorpusKeys.MANUAL)).thenReturn(Optional.of(
+                bundled(BundledCorpusKeys.MANUAL, "manual", ChunkPolicyType.MANUAL_PDF_STRUCTURE)));
         VectorIndexIngestor ingestor = newIngestor(Optional.of(mock(EmbeddingRuntime.class)));
         ingestor.syncLifecyclesFromRegistry();
         ingestor.requestRebuild(BundledCorpusKeys.MANUAL, false);
@@ -105,8 +130,9 @@ class VectorIndexIngestorTest {
         when(jdbcHelper.dataSource()).thenReturn(mock(DataSource.class));
         EmbeddingGateway embeddingGateway = mock(EmbeddingGateway.class);
         when(embeddingGateway.currentRuntime()).thenReturn(embeddingRuntime);
+        RagProperties props = new RagProperties();
         return new VectorIndexIngestor(
-                new RagProperties(),
+                props,
                 new RuleExactIndex(),
                 corpusRegistry,
                 mock(CorpusIngestPipeline.class),
@@ -116,7 +142,9 @@ class VectorIndexIngestorTest {
                 new VectorStoreSearcher(),
                 mock(VectorIndexMetaService.class),
                 new VectorIndexStateHolder(),
-                mock(ApplicationEventPublisher.class));
+                mock(ApplicationEventPublisher.class),
+                new VectorIngestSupport(props),
+                mock(ManagedCorpusIndexer.class));
     }
 
     private static CorpusDefinition bundled(CorpusKey key, String directory, ChunkPolicyType type) {

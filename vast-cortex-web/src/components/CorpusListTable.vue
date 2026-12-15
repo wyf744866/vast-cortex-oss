@@ -190,9 +190,10 @@ const columns = computed<DataTableColumns<RagCorpusDetail>>(() => {
     titleAlign: COL_ALIGN,
     render: (row) => {
       const rebuilding = props.rebuildingKeys[row.key] === true
+      const canRebuild = auth.isAdminOrAbove && row.origin !== 'MANAGED'
       return cellCenter(
         h('div', { class: 'row-actions row-actions-center' }, [
-          auth.isAdminOrAbove
+          canRebuild
             ? h(
               'button',
               {

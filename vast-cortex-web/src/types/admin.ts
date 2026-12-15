@@ -105,6 +105,47 @@ export interface RagCorpusDetail {
   documentCount: number
   index?: RagCorpusIndex | null
   exactIndexError?: string
+  documentStats?: RagCorpusDocumentStats | null
+}
+
+/** MANAGED 语料文件台账状态统计 */
+export interface RagCorpusDocumentStats {
+  byStatus: Record<string, number>
+  pending: number
+  total: number
+}
+
+/** MANAGED 语料单文件台账 */
+export interface RagCorpusDocument {
+  id: string
+  corpusKey: string
+  relativePath: string
+  fileSize: number | null
+  contentHash: string
+  status: string
+  errorMessage: string
+  parsedPath: string
+  chunkCount: number | null
+  createdBy: string
+  uploadedAt: string
+  parsedAt: string
+  indexedAt: string
+  updatedAt: string
+}
+
+/** MANAGED 文件动作受理结果（202） */
+export interface RagCorpusDocumentActionResult {
+  accepted: string[]
+  skipped: Array<{ id: string; reason: string }>
+}
+
+/** MANAGED 语料文件分页列表 */
+export interface RagCorpusDocumentPage {
+  items: RagCorpusDocument[]
+  total: number
+  page: number
+  pageSize: number
+  documentStats: RagCorpusDocumentStats
 }
 
 /** 对齐 RagCorpusCreateRequest */

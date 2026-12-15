@@ -7,6 +7,7 @@ import {
 } from '@/constants'
 import type { RagCorpusDetail } from '@/types/admin'
 import { isFreshReadyAfterRebuild } from '@/utils/corpusRebuildFeedback'
+import { corpusHasProcessingDocuments } from '@/utils/ragStatus'
 import { useMessage } from 'naive-ui'
 
 export interface CorpusPollCallbacks {
@@ -24,10 +25,12 @@ interface KeyPollState {
   seenBuilding: boolean
   consecutivePollErrors: number
   lastDetail: RagCorpusDetail | null
+  trackRebuild: boolean
+  trackDocuments: boolean
 }
 
 /**
- * 单库 / 多库 rebuild 后轮询 index.status：先等 BUILDING，再等终态。
+ * 单库 / 多库 rebuild 后轮询 index.status；MANAGED 文件 PARSING/INDEXING 时续轮询。
  * 模块级单例使用；页面 onUnmounted 应调用 stopPoll 停止。
  */
 export function useCorpusPoll(callbacks: CorpusPollCallbacks) {
@@ -41,13 +44,31 @@ export function useCorpusPoll(callbacks: CorpusPollCallbacks) {
     }
   }
 
-  function finishKey(key: string, notifyStalled: boolean): void {
-    const state = activeKeys.get(key)
+  function removeKey(key: string): void {
     activeKeys.delete(key)
     if (activeKeys.size === 0) {
       stopTimer()
     }
-    if (notifyStalled && state != null && state.lastDetail != null && callbacks.onRebuildStalled != null) {
+  }
+
+  function shouldKeepForDocuments(state: KeyPollState): boolean {
+    if (!state.trackDocuments) {
+      return false
+    }
+    return corpusHasProcessingDocuments(state.lastDetail?.documentStats)
+  }
+
+  function finishKey(key: string, notifyStalled: boolean): void {
+    const state = activeKeys.get(key)
+    if (state == null) {
+      return
+    }
+    if (shouldKeepForDocuments(state)) {
+      state.trackRebuild = false
+      return
+    }
+    removeKey(key)
+    if (notifyStalled && state.lastDetail != null && callbacks.onRebuildStalled != null) {
       callbacks.onRebuildStalled(state.lastDetail)
     }
     if (activeKeys.size === 0 && callbacks.onStopped != null) {
@@ -81,6 +102,33 @@ export function useCorpusPoll(callbacks: CorpusPollCallbacks) {
     }, RAG_STATUS_POLL_INTERVAL_MS)
   }
 
+  function mergePollState(
+    key: string,
+    patch: Partial<Pick<KeyPollState, 'trackRebuild' | 'trackDocuments' | 'seenBuilding'>>,
+  ): void {
+    const existing = activeKeys.get(key)
+    if (existing != null) {
+      if (patch.trackRebuild === true) {
+        existing.trackRebuild = true
+      }
+      if (patch.trackDocuments === true) {
+        existing.trackDocuments = true
+      }
+      if (patch.seenBuilding === true) {
+        existing.seenBuilding = true
+      }
+      return
+    }
+    activeKeys.set(key, {
+      pollStartedAtMs: Date.now(),
+      seenBuilding: patch.seenBuilding === true,
+      consecutivePollErrors: 0,
+      lastDetail: null,
+      trackRebuild: patch.trackRebuild === true,
+      trackDocuments: patch.trackDocuments === true,
+    })
+  }
+
   async function tickKey(key: string): Promise<void> {
     const state = activeKeys.get(key)
     if (state == null) {
@@ -94,34 +142,51 @@ export function useCorpusPoll(callbacks: CorpusPollCallbacks) {
       state.lastDetail = detail
       callbacks.onUpdate(detail)
       state.consecutivePollErrors = 0
-      let status = ''
-      if (detail.index != null) {
-        status = detail.index.status
-      }
-      if (status === 'BUILDING') {
-        state.seenBuilding = true
-        return
-      }
-      if (!state.seenBuilding && isFreshReadyAfterRebuild(detail, state.pollStartedAtMs)) {
-        if (callbacks.onRebuildFinished != null) {
-          callbacks.onRebuildFinished(detail)
-        }
-        finishKey(key, false)
-        return
-      }
-      if (state.seenBuilding) {
-        if (callbacks.onRebuildFinished != null) {
-          callbacks.onRebuildFinished(detail)
-        }
-        finishKey(key, false)
-        return
-      }
+
       const elapsedMs = Date.now() - state.pollStartedAtMs
-      if (elapsedMs >= RAG_REBUILD_BUILDING_WAIT_MS) {
-        finishKey(key, true)
+
+      if (state.trackRebuild) {
+        let status = ''
+        if (detail.index != null) {
+          status = detail.index.status
+        }
+        if (status === 'BUILDING') {
+          state.seenBuilding = true
+          return
+        }
+        if (!state.seenBuilding && isFreshReadyAfterRebuild(detail, state.pollStartedAtMs)) {
+          if (callbacks.onRebuildFinished != null) {
+            callbacks.onRebuildFinished(detail)
+          }
+          finishKey(key, false)
+          return
+        }
+        if (state.seenBuilding) {
+          if (callbacks.onRebuildFinished != null) {
+            callbacks.onRebuildFinished(detail)
+          }
+          finishKey(key, false)
+          return
+        }
+        if (elapsedMs >= RAG_REBUILD_BUILDING_WAIT_MS) {
+          finishKey(key, true)
+          return
+        }
+      }
+
+      if (state.trackDocuments) {
+        if (!corpusHasProcessingDocuments(detail.documentStats)) {
+          state.trackDocuments = false
+          if (!state.trackRebuild) {
+            finishKey(key, false)
+          }
+        } else if (!state.trackRebuild && elapsedMs >= RAG_STATUS_POLL_MAX_MS) {
+          finishKey(key, false)
+        }
         return
       }
-      if (elapsedMs >= RAG_STATUS_POLL_MAX_MS) {
+
+      if (state.trackRebuild && elapsedMs >= RAG_STATUS_POLL_MAX_MS) {
         finishKey(key, true)
       }
     } catch {
@@ -144,15 +209,19 @@ export function useCorpusPoll(callbacks: CorpusPollCallbacks) {
     if (key === '') {
       return
     }
-    if (activeKeys.has(key)) {
+    mergePollState(key, {
+      trackRebuild: true,
+      seenBuilding: initialStatus === 'BUILDING',
+    })
+    startTimerIfNeeded()
+    void tickKey(key)
+  }
+
+  function ensureDocumentActivityPoll(key: string): void {
+    if (key === '') {
       return
     }
-    activeKeys.set(key, {
-      pollStartedAtMs: Date.now(),
-      seenBuilding: initialStatus === 'BUILDING',
-      consecutivePollErrors: 0,
-      lastDetail: null,
-    })
+    mergePollState(key, { trackDocuments: true })
     startTimerIfNeeded()
     void tickKey(key)
   }
@@ -163,6 +232,7 @@ export function useCorpusPoll(callbacks: CorpusPollCallbacks) {
 
   return {
     ensurePoll,
+    ensureDocumentActivityPoll,
     stopPoll,
     stopPollKey,
     isPolling(): boolean {
@@ -173,4 +243,12 @@ export function useCorpusPoll(callbacks: CorpusPollCallbacks) {
       return Array.from(activeKeys.keys())
     },
   }
+}
+
+/** 详情快照是否仍有文件在处理中 */
+export function detailHasProcessingDocuments(detail: RagCorpusDetail | null | undefined): boolean {
+  if (detail == null) {
+    return false
+  }
+  return corpusHasProcessingDocuments(detail.documentStats)
 }

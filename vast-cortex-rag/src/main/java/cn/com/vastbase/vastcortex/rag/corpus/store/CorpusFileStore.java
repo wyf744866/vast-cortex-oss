@@ -31,8 +31,6 @@ public class CorpusFileStore {
 
     private static final Logger log = LoggerFactory.getLogger(CorpusFileStore.class);
 
-    private static final Set<String> GENERIC_EXTENSIONS = Set.of("pdf", "md", "txt");
-
     /**
      * 递归扫描目录下可被 ingest 的普通文件（不含符号链接），按相对路径排序。
      */
@@ -70,6 +68,14 @@ public class CorpusFileStore {
         Path corpusDir = resolveUnderRoot(root, directoryName);
         Files.createDirectories(corpusDir);
         return corpusDir;
+    }
+
+    /**
+     * 删除语料目录下单个相对路径文件（禁止路径穿越）。
+     */
+    public void deleteFile(Path corpusDir, String relativePath) throws IOException {
+        Path target = resolveImportTarget(corpusDir, relativePath);
+        Files.deleteIfExists(target);
     }
 
     public void deleteCorpusDirectory(Path knowledgeRoot, String directoryName) throws IOException {
@@ -130,7 +136,19 @@ public class CorpusFileStore {
             Path corpusDir,
             InputStream zipStream,
             ChunkPolicyType chunkPolicyType) throws IOException {
+        return importZip(corpusDir, zipStream, chunkPolicyType, Set.of());
+    }
+
+    /**
+     * @param busyRelativePaths 处理中不可覆盖的相对路径；命中则跳过并带原因
+     */
+    public CorpusImportResult importZip(
+            Path corpusDir,
+            InputStream zipStream,
+            ChunkPolicyType chunkPolicyType,
+            Set<String> busyRelativePaths) throws IOException {
         Path normalizedRoot = normalizeCorpusRoot(corpusDir);
+        Set<String> busy = busyRelativePaths == null ? Set.of() : busyRelativePaths;
         List<String> imported = new ArrayList<>();
         List<String> skipped = new ArrayList<>();
         List<Path> writtenPaths = new ArrayList<>();
@@ -147,17 +165,27 @@ public class CorpusFileStore {
                     skipped.add(entryName + " (path traversal)");
                     continue;
                 }
-                if (isHiddenOrTempRelativePath(entryName)) {
+                // 与落盘 Path.normalize 对齐，避免 docs//a.pdf 台账与 scan 路径不一致被对账删掉
+                String relativeStored = normalizeRelativePath(entryName);
+                if (relativeStored.isBlank()) {
+                    skipped.add(entryName + " (invalid path)");
+                    continue;
+                }
+                if (isHiddenOrTempRelativePath(relativeStored)) {
                     skipped.add(entryName + " (hidden or temp file)");
                     continue;
                 }
-                String fileName = Path.of(entryName).getFileName().toString();
+                if (busy.contains(relativeStored)) {
+                    skipped.add(entryName + " (file is being processed)");
+                    continue;
+                }
+                String fileName = Path.of(relativeStored).getFileName().toString();
                 String ext = extensionOf(fileName);
                 if (!isAllowedExtension(ext, chunkPolicyType)) {
                     skipped.add(entryName + " (unsupported extension)");
                     continue;
                 }
-                if (!seenPaths.add(entryName)) {
+                if (!seenPaths.add(relativeStored)) {
                     skipped.add(entryName + " (duplicate)");
                     continue;
                 }
@@ -173,13 +201,13 @@ public class CorpusFileStore {
                                         + CorpusFileStoreConstants.IMPORT_MAX_TOTAL_BYTES + " bytes");
                     }
                 }
-                Path target = resolveImportTarget(normalizedRoot, entryName);
+                Path target = resolveImportTarget(normalizedRoot, relativeStored);
                 try {
                     long copied = copyZipEntry(zis, target);
                     totalBytes += copied;
                     validateTotalSize(totalBytes);
                     writtenPaths.add(target);
-                    imported.add(entryName);
+                    imported.add(relativeStored);
                 } catch (VastCortexBadRequestException e) {
                     if (entrySize < 0) {
                         skipped.add(entryName + " (file too large)");
@@ -265,7 +293,7 @@ public class CorpusFileStore {
         return switch (chunkPolicyType) {
             case RULE_HEADING -> "md".equals(ext);
             case MANUAL_PDF_STRUCTURE -> "pdf".equals(ext);
-            case GENERIC_TOKEN -> GENERIC_EXTENSIONS.contains(ext);
+            case GENERIC_TOKEN -> CorpusFileStoreConstants.GENERIC_TOKEN_EXTENSIONS.contains(ext);
         };
     }
 
@@ -312,8 +340,8 @@ public class CorpusFileStore {
 
     private static Path resolveImportTarget(Path corpusDir, String relativePath) {
         Path normalizedRoot = normalizeCorpusRoot(corpusDir);
-        String normalized = relativePath.replace('\\', '/');
-        if (normalized.contains("..") || normalized.startsWith("/")) {
+        String normalized = normalizeRelativePath(relativePath);
+        if (normalized.isBlank() || normalized.contains("..") || normalized.startsWith("/")) {
             throw new VastCortexBadRequestException("invalid import path: " + relativePath);
         }
         Path target = normalizedRoot.resolve(normalized).normalize();
@@ -321,6 +349,18 @@ public class CorpusFileStore {
             throw new VastCortexBadRequestException("import path escapes corpus directory: " + relativePath);
         }
         return target;
+    }
+
+    /** 折叠连续斜杠与 {@code .} 段，与磁盘 scan 的 relativize 结果一致。 */
+    static String normalizeRelativePath(String relativePath) {
+        if (relativePath == null || relativePath.isBlank()) {
+            return "";
+        }
+        String withSlash = relativePath.replace('\\', '/');
+        while (withSlash.startsWith("./")) {
+            withSlash = withSlash.substring(2);
+        }
+        return Path.of(withSlash).normalize().toString().replace('\\', '/');
     }
 
     private static String sanitizeFileName(String originalFileName) {

@@ -57,6 +57,9 @@ public class RagCorpusDetailResponse {
     @Schema(description = "rule 库精确索引错误（仅 rule 可能有值）")
     private String exactIndexError;
 
+    @Schema(description = "MANAGED 文件台账状态统计；BUNDLED 为空")
+    private RagCorpusDocumentStatsResponse documentStats;
+
     public static RagCorpusDetailResponse from(RagCorpusDetailView view) {
         RagCorpusDetailResponse r = new RagCorpusDetailResponse();
         r.key = view.key();
@@ -80,6 +83,7 @@ public class RagCorpusDetailResponse {
             r.index = RagCorpusIndexResponse.from(view.index());
         }
         r.exactIndexError = view.exactIndexError() == null ? "" : view.exactIndexError();
+        r.documentStats = RagCorpusDocumentStatsResponse.from(view.documentStats());
         return r;
     }
 
@@ -137,5 +141,9 @@ public class RagCorpusDetailResponse {
 
     public String getExactIndexError() {
         return exactIndexError;
+    }
+
+    public RagCorpusDocumentStatsResponse getDocumentStats() {
+        return documentStats;
     }
 }

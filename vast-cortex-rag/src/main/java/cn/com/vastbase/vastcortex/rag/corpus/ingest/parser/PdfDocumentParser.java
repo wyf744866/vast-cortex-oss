@@ -18,15 +18,14 @@ import java.util.Map;
 public class PdfDocumentParser implements DocumentParser {
 
     @Override
-    public String extension() {
-        return "pdf";
+    public List<String> extensions() {
+        return List.of("pdf");
     }
 
     @Override
     public List<Document> parse(CorpusFileRef file) throws IOException {
-        try (PDDocument document = Loader.loadPDF(file.absolutePath().toFile())) {
-            PDFTextStripper stripper = new PDFTextStripper();
-            String text = stripper.getText(document);
+        try (PDDocument pdf = Loader.loadPDF(file.absolutePath().toFile())) {
+            String text = new PDFTextStripper().getText(pdf);
             if (text == null || text.isBlank()) {
                 return List.of();
             }

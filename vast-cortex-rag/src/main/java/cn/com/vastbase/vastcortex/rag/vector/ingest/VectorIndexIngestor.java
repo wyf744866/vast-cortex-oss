@@ -1,11 +1,13 @@
 package cn.com.vastbase.vastcortex.rag.vector.ingest;
 
+import cn.com.vastbase.vastcortex.common.exception.VastCortexConflictException;
 import cn.com.vastbase.vastcortex.common.exception.VastCortexRagException;
 import cn.com.vastbase.vastcortex.llm.gateway.embedding.EmbeddingGateway;
 import cn.com.vastbase.vastcortex.rag.config.RagProperties;
 import cn.com.vastbase.vastcortex.rag.corpus.ingest.CorpusIngestPipeline;
 import cn.com.vastbase.vastcortex.rag.corpus.model.CorpusDefinition;
 import cn.com.vastbase.vastcortex.rag.corpus.model.CorpusKey;
+import cn.com.vastbase.vastcortex.rag.corpus.model.CorpusOrigin;
 import cn.com.vastbase.vastcortex.rag.corpus.bundled.BundledCorpusKeys;
 import cn.com.vastbase.vastcortex.rag.corpus.registry.CorpusRegistry;
 import cn.com.vastbase.vastcortex.rag.corpus.bundled.rule.RuleExactIndex;
@@ -25,6 +27,7 @@ import org.springframework.stereotype.Component;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -32,7 +35,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
- * 向量索引协调器：按 {@link CorpusRegistry#listEnabled()} 动态构建各 {@link VectorCorpusLifecycle}。
+ * 向量索引协调器：BUNDLED 走 {@link VectorCorpusLifecycle}；MANAGED 走 {@link ManagedCorpusIndexer}。
  * 须在 {@link cn.com.vastbase.vastcortex.rag.corpus.service.BundledCorpusProvider} 之后启动。
  */
 @Component
@@ -45,7 +48,9 @@ public class VectorIndexIngestor implements ApplicationRunner {
     private final RuleExactIndex exactIndex;
     private final CorpusRegistry corpusRegistry;
     private final VectorCorpusLifecycleDeps deps;
+    private final ManagedCorpusIndexer managedIndexer;
     private final Map<CorpusKey, VectorCorpusLifecycle> indices = new HashMap<>();
+    private final Set<CorpusKey> managedOpen = new HashSet<>();
     private final AtomicReference<String> exactIndexLoadError = new AtomicReference<>();
 
     public VectorIndexIngestor(RagProperties properties,
@@ -58,10 +63,13 @@ public class VectorIndexIngestor implements ApplicationRunner {
                                VectorStoreSearcher searcher,
                                VectorIndexMetaService metaRepository,
                                VectorIndexStateHolder stateHolder,
-                               ApplicationEventPublisher eventPublisher) {
+                               ApplicationEventPublisher eventPublisher,
+                               VectorIngestSupport ingestSupport,
+                               ManagedCorpusIndexer managedIndexer) {
         this.properties = properties;
         this.exactIndex = exactIndex;
         this.corpusRegistry = corpusRegistry;
+        this.managedIndexer = managedIndexer;
         this.deps = new VectorCorpusLifecycleDeps(
                 embeddingGateway,
                 metaRepository,
@@ -73,7 +81,8 @@ public class VectorIndexIngestor implements ApplicationRunner {
                 eventPublisher,
                 documentChunker,
                 corpusRegistry,
-                this::onCorpusRebuildSuccess);
+                this::onCorpusRebuildSuccess,
+                ingestSupport);
     }
 
     @Override
@@ -104,9 +113,17 @@ public class VectorIndexIngestor implements ApplicationRunner {
     }
 
     public synchronized void syncLifecyclesFromRegistry() {
+        Path root = Path.of(properties.getKnowledgePath()).toAbsolutePath().normalize();
         List<CorpusDefinition> enabled = corpusRegistry.listEnabled();
         for (CorpusDefinition definition : enabled) {
             CorpusKey key = definition.key();
+            if (definition.origin() == CorpusOrigin.MANAGED) {
+                if (managedOpen.contains(key)) {
+                    continue;
+                }
+                openManaged(definition, root);
+                continue;
+            }
             if (indices.containsKey(key)) {
                 continue;
             }
@@ -127,7 +144,17 @@ public class VectorIndexIngestor implements ApplicationRunner {
         if (lifecycle != null) {
             lifecycle.close();
         }
+        if (managedOpen.remove(key)) {
+            managedIndexer.close(key);
+        }
         deps.searcher().removeCorpus(key);
+    }
+
+    private void openManaged(CorpusDefinition definition, Path knowledgeRoot) {
+        CorpusKey key = definition.key();
+        Path corpusDir = knowledgeRoot.resolve(definition.directoryName());
+        managedIndexer.open(definition, corpusDir);
+        managedOpen.add(key);
     }
 
     private void onCorpusRebuildSuccess(CorpusKey key) {
@@ -157,6 +184,12 @@ public class VectorIndexIngestor implements ApplicationRunner {
     }
 
     public void requestRebuild(CorpusKey corpusKey, boolean force) {
+        CorpusDefinition definition = corpusRegistry.find(corpusKey)
+                .orElseThrow(() -> new VastCortexRagException("No corpus for corpusKey=" + corpusKey));
+        if (definition.origin() == CorpusOrigin.MANAGED) {
+            throw new VastCortexConflictException(
+                    "MANAGED 语料不支持整库 rebuild，请使用 documents/* 文件动作: " + corpusKey);
+        }
         VectorCorpusLifecycle index = indices.get(corpusKey);
         if (index == null) {
             throw new VastCortexRagException("No VectorCorpusLifecycle for corpusKey=" + corpusKey);
@@ -165,7 +198,13 @@ public class VectorIndexIngestor implements ApplicationRunner {
         index.requestRebuild(force);
     }
 
+    public ManagedCorpusIndexer managedIndexer() {
+        return managedIndexer;
+    }
+
     public Set<CorpusKey> registeredCorpora() {
-        return Set.copyOf(indices.keySet());
+        Set<CorpusKey> all = new HashSet<>(indices.keySet());
+        all.addAll(managedOpen);
+        return Set.copyOf(all);
     }
 }

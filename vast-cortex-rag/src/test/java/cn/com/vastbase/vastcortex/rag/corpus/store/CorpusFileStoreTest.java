@@ -41,6 +41,29 @@ class CorpusFileStoreTest {
     }
 
     @Test
+    void importZipNormalizesDoubleSlashRelativePath(@TempDir Path tempDir) throws Exception {
+        Path corpusDir = tempDir.resolve("kb");
+        Files.createDirectories(corpusDir);
+        Path zipPath = tempDir.resolve("slash.zip");
+        try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(zipPath))) {
+            zos.putNextEntry(new ZipEntry("docs//guide.md"));
+            zos.write("# guide\nbody".getBytes());
+            zos.closeEntry();
+        }
+
+        CorpusFileStore store = new CorpusFileStore();
+        try (var in = Files.newInputStream(zipPath)) {
+            CorpusImportResult result = store.importZip(corpusDir, in, ChunkPolicyType.GENERIC_TOKEN);
+            assertEquals(1, result.imported().size());
+            assertEquals("docs/guide.md", result.imported().get(0));
+            assertTrue(Files.isRegularFile(corpusDir.resolve("docs/guide.md")));
+        }
+        assertEquals(
+                "docs/guide.md",
+                store.scan(corpusDir, ChunkPolicyType.GENERIC_TOKEN).get(0).relativePath());
+    }
+
+    @Test
     void importZipSkipsHiddenAndTempEntries(@TempDir Path tempDir) throws Exception {
         Path corpusDir = tempDir.resolve("faq");
         Files.createDirectories(corpusDir);
@@ -72,5 +95,20 @@ class CorpusFileStoreTest {
         assertTrue(CorpusFileStore.isHiddenOrTempRelativePath(".DS_Store"));
         assertTrue(CorpusFileStore.isHiddenOrTempRelativePath("nested/.gitkeep"));
         assertTrue(CorpusFileStore.isHiddenOrTempRelativePath("~$doc.docx"));
+        assertTrue(CorpusFileStore.isHiddenOrTempRelativePath(".parsed/a.md.txt"));
+    }
+
+    @Test
+    void scanExcludesParsedArtifactDirectory() throws Exception {
+        Path corpusDir = tempDir.resolve("faq");
+        Files.createDirectories(corpusDir);
+        Files.writeString(corpusDir.resolve("guide.md"), "# guide");
+        Path parsedDir = corpusDir.resolve(".parsed");
+        Files.createDirectories(parsedDir);
+        Files.writeString(parsedDir.resolve("guide.md.txt"), "parsed text");
+
+        CorpusFileStore store = new CorpusFileStore();
+        assertEquals(1, store.scan(corpusDir, ChunkPolicyType.GENERIC_TOKEN).size());
+        assertEquals("guide.md", store.scan(corpusDir, ChunkPolicyType.GENERIC_TOKEN).get(0).relativePath());
     }
 }

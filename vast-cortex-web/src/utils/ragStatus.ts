@@ -102,6 +102,66 @@ export function ragSearchScorePercent(score: number | null | undefined): number 
 
 export type RagStatusTagType = 'default' | 'error' | 'info' | 'success' | 'warning'
 
+/** MANAGED 语料文件台账状态 */
+export const CORPUS_FILE_STATUSES = [
+  'UPLOADED',
+  'PARSING',
+  'PARSED',
+  'INDEXING',
+  'INDEXED',
+  'ERROR_PARSING',
+  'ERROR_INDEXING',
+] as const
+
+export type CorpusFileStatus = (typeof CORPUS_FILE_STATUSES)[number]
+
+const CORPUS_FILE_STATUS_LABELS: Record<string, string> = {
+  UPLOADED: '已上传',
+  PARSING: '解析中',
+  PARSED: '已解析',
+  INDEXING: '入库中',
+  INDEXED: '已入库',
+  ERROR_PARSING: '解析失败',
+  ERROR_INDEXING: '入库失败',
+}
+
+export function corpusFileStatusLabel(status: string | null | undefined): string {
+  if (status == null || status === '') {
+    return '—'
+  }
+  const mapped = CORPUS_FILE_STATUS_LABELS[status]
+  if (mapped != null) {
+    return mapped
+  }
+  return status
+}
+
+export function corpusFileStatusTagType(status: string | null | undefined): RagStatusTagType {
+  if (status === 'INDEXED') {
+    return 'success'
+  }
+  if (status === 'PARSING' || status === 'INDEXING') {
+    return 'info'
+  }
+  if (status === 'PARSED' || status === 'UPLOADED') {
+    return 'warning'
+  }
+  if (status === 'ERROR_PARSING' || status === 'ERROR_INDEXING') {
+    return 'error'
+  }
+  return 'default'
+}
+
+export function corpusHasProcessingDocuments(
+  stats: { byStatus?: Record<string, number> } | null | undefined,
+): boolean {
+  if (stats == null || stats.byStatus == null) {
+    return false
+  }
+  const by = stats.byStatus
+  return (by.PARSING ?? 0) > 0 || (by.INDEXING ?? 0) > 0
+}
+
 export function ragStatusTagType(status: string | null | undefined): RagStatusTagType {
   if (status === 'READY') {
     return 'success'

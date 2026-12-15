@@ -13,8 +13,8 @@ import java.util.Map;
 public class TxtDocumentParser implements DocumentParser {
 
     @Override
-    public String extension() {
-        return "txt";
+    public List<String> extensions() {
+        return List.of("txt");
     }
 
     @Override

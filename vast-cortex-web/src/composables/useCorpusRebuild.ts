@@ -2,7 +2,7 @@ import { toApiError } from '@/api/http'
 import { rebuildCorpus } from '@/api/rag'
 import { rebuildingKeys, setCorpusRebuilding } from '@/composables/corpusRebuildState'
 import { refreshAggregateStatus } from '@/composables/useAggregatePoll'
-import { useCorpusPoll } from '@/composables/useCorpusPoll'
+import { detailHasProcessingDocuments, useCorpusPoll } from '@/composables/useCorpusPoll'
 import type { RagCorpusDetail } from '@/types/admin'
 import { ragStatusLabel } from '@/utils/ragStatus'
 import { isUpToDateSkipMessage } from '@/utils/corpusRebuildFeedback'
@@ -124,6 +124,7 @@ function startProgressPoll(key: string, initialStatus?: string): void {
 
 /** 列表加载后：对 BUILDING 语料库启动单库轮询 */
 export function syncProgressPollFromCorpora(rows: RagCorpusDetail[]): void {
+  const poll = getSharedPoll()
   for (const row of rows) {
     if (row.key === '') {
       continue
@@ -131,7 +132,21 @@ export function syncProgressPollFromCorpora(rows: RagCorpusDetail[]): void {
     if (row.index != null && row.index.status === 'BUILDING') {
       startProgressPoll(row.key, row.index.status)
     }
+    if (detailHasProcessingDocuments(row)) {
+      poll.ensureDocumentActivityPoll(row.key)
+    }
   }
+}
+
+/** 详情页：MANAGED 文件解析/入库进行中时轮询 */
+export function syncDocumentActivityPoll(detail: RagCorpusDetail | null | undefined): void {
+  if (detail == null || detail.key === '') {
+    return
+  }
+  if (!detailHasProcessingDocuments(detail)) {
+    return
+  }
+  getSharedPoll().ensureDocumentActivityPoll(detail.key)
 }
 
 export function stopAllProgressPoll(): void {
@@ -179,6 +194,12 @@ export function useCorpusRebuild(options: CorpusRebuildOptions = {}) {
       return
     }
 
+    const origin = row?.origin ?? ''
+    if (origin === 'MANAGED') {
+      message.warning('自建库请使用语料页的解析/入库操作，不支持整库重建。')
+      return
+    }
+
     const pollProgress = rebuildOptions?.pollProgress === true
 
     try {
@@ -209,6 +230,10 @@ export function useCorpusRebuild(options: CorpusRebuildOptions = {}) {
         return
       }
       if (apiErr.code === 'conflict') {
+        if (origin === 'MANAGED') {
+          message.warning(apiErr.message || '自建库不支持整库重建。')
+          return
+        }
         message.warning(apiErr.message || '该库正在重建中，正在同步进度…')
         if (!pollProgress) {
           return
@@ -237,6 +262,7 @@ export function useCorpusRebuild(options: CorpusRebuildOptions = {}) {
     isRebuilding,
     requestRebuild,
     ensureProgressPoll: startProgressPoll,
+    ensureDocumentActivityPoll: corpusPoll.ensureDocumentActivityPoll,
     stopPoll: corpusPoll.stopPoll,
   }
 }

@@ -59,7 +59,8 @@ class VectorCorpusLifecycleBuildStoreTest {
                 null,
                 mock(CorpusIngestPipeline.class),
                 mockRegistry(),
-                k -> { });
+                k -> { },
+                new VectorIngestSupport(props));
         return new VectorCorpusLifecycle(BundledCorpusKeys.RULE, BundledCorpusKeys.RULE_DIRECTORY, deps);
     }
 

@@ -6,6 +6,7 @@ import {
   patchCorpus,
   searchRag,
 } from '@/api/rag'
+import CorpusDocumentsPanel from '@/components/CorpusDocumentsPanel.vue'
 import type { RagCorpusDetail, RagCorpusPatchBody, RagSearchHit, RagSearchResponse } from '@/types/admin'
 import { ragSearchScoreLabel, ragSearchScorePercent, ragSourceLabel, ragStatusLabel, ragStatusTagType, corpusOriginLabel, chunkPolicyLabel } from '@/utils/ragStatus'
 import type { FormInst, FormRules } from 'naive-ui'
@@ -46,7 +47,10 @@ const emit = defineEmits<{
   refresh: []
   rebuild: []
   delete: []
+  documentActivity: []
 }>()
+
+const documentsPanelRef = ref<InstanceType<typeof CorpusDocumentsPanel> | null>(null)
 
 const message = useMessage()
 const auth = useAuthStore()
@@ -247,7 +251,10 @@ async function onCustomUpload(options: UploadCustomRequestOptions): Promise<void
   try {
     const result = await importCorpusFile(props.corpusKey, file)
     const importedCount = result.imported.length
-    message.success(`已导入 ${importedCount} 个文件。语料已落盘，请到「概览」重建索引后 Agent 才能检索。`, {
+    const nextHint = isManaged.value
+      ? '语料已落盘，请在下方文件列表中解析并入库后 Agent 才能检索。'
+      : '语料已落盘，请到「概览」重建索引后 Agent 才能检索。'
+    message.success(`已导入 ${importedCount} 个文件。${nextHint}`, {
       duration: 6000,
     })
     if (result.skipped.length > 0) {
@@ -261,6 +268,8 @@ async function onCustomUpload(options: UploadCustomRequestOptions): Promise<void
     }
     options.onFinish()
     emit('refresh')
+    emit('documentActivity')
+    void documentsPanelRef.value?.reload()
   } catch (err) {
     message.error(apiErrorMessage(err, '导入失败'))
     options.onError()
@@ -383,7 +392,7 @@ function onDelete(): void {
             <div class="block-head">
               <h3 class="block-title">索引状态</h3>
               <NButton
-                v-if="auth.isAdminOrAbove"
+                v-if="auth.isAdminOrAbove && !isManaged"
                 type="primary"
                 size="small"
                 :loading="rebuilding"
@@ -491,7 +500,12 @@ function onDelete(): void {
               仅管理员可导入语料；当前账号可浏览与检索验证。
             </NAlert>
             <NAlert v-else type="info" :bordered="false" class="tip-alert">
-              支持 {{ parserHint }}。文件导入后仅落盘，须回到「概览」重建索引后 Agent 才能检索到新内容。
+              <template v-if="isManaged">
+                支持 {{ parserHint }}。导入后仅落盘为「已上传」，须在文件列表中先解析再入库后才能检索。
+              </template>
+              <template v-else>
+                支持 {{ parserHint }}。文件导入后仅落盘，须回到「概览」重建索引后 Agent 才能检索到新内容。
+              </template>
             </NAlert>
             <div v-if="auth.isAdminOrAbove" class="upload-zone">
               <NUpload :custom-request="onCustomUpload" :max="1" accept="*" :show-file-list="false">
@@ -500,6 +514,16 @@ function onDelete(): void {
                   <span class="upload-desc">单次上传一个文件，zip 会按目录结构解压</span>
                 </div>
               </NUpload>
+            </div>
+            <div v-if="isManaged" class="managed-docs">
+              <h3 class="block-title">文件台账</h3>
+              <CorpusDocumentsPanel
+                ref="documentsPanelRef"
+                :corpus-key="corpusKey"
+                :document-stats="detail.documentStats"
+                @activity="emit('documentActivity')"
+                @refresh-detail="emit('refresh')"
+              />
             </div>
           </section>
         </NTabPane>
@@ -911,6 +935,11 @@ function onDelete(): void {
 }
 .tip-alert {
   margin-bottom: 14px;
+}
+.managed-docs {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid #eef0f3;
 }
 .upload-zone {
   border: 1px dashed #d5d7db;

@@ -11,7 +11,8 @@ import java.util.List;
  */
 public interface DocumentParser {
 
-    String extension();
+    /** 本解析器负责的扩展名（小写、不含点），可多个。 */
+    List<String> extensions();
 
     List<Document> parse(CorpusFileRef file) throws IOException;
 }

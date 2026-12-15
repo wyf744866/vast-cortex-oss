@@ -18,10 +18,21 @@ public class DocumentParserRegistry {
         Map<String, DocumentParser> map = new HashMap<>();
         if (parsers != null) {
             for (DocumentParser parser : parsers) {
-                String ext = parser.extension().toLowerCase();
-                DocumentParser existing = map.put(ext, parser);
-                if (existing != null) {
-                    throw new IllegalStateException("Duplicate DocumentParser for extension: " + ext);
+                List<String> exts = parser.extensions();
+                if (exts == null || exts.isEmpty()) {
+                    throw new IllegalStateException(
+                            "DocumentParser must declare at least one extension: "
+                                    + parser.getClass().getName());
+                }
+                for (String raw : exts) {
+                    if (raw == null || raw.isBlank()) {
+                        continue;
+                    }
+                    String ext = raw.toLowerCase();
+                    DocumentParser existing = map.put(ext, parser);
+                    if (existing != null) {
+                        throw new IllegalStateException("Duplicate DocumentParser for extension: " + ext);
+                    }
                 }
             }
         }

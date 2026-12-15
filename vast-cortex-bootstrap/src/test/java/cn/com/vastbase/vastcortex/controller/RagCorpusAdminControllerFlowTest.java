@@ -150,9 +150,12 @@ class RagCorpusAdminControllerFlowTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.imported[0]").value("demo.txt"));
 
+        org.mockito.Mockito.doThrow(new cn.com.vastbase.vastcortex.common.exception.VastCortexConflictException(
+                        "MANAGED 语料不支持整库 rebuild，请使用 documents/* 文件动作: " + key))
+                .when(ragCorpusAdminService).requestRebuild(key, false);
         mockMvc.perform(post("/api/v1/admin/rag/corpora/" + CORPUS_KEY + "/rebuild")
                         .header("Authorization", "Bearer " + TOKEN))
-                .andExpect(status().isAccepted());
+                .andExpect(status().isConflict());
 
         RagSearchRequest searchBody = new RagSearchRequest();
         searchBody.setCorpus(CORPUS_KEY);
@@ -180,13 +183,26 @@ class RagCorpusAdminControllerFlowTest {
     }
 
     @Test
-    void rebuildReturns503WhenEmbeddingUnavailable() throws Exception {
+    void managedRebuildReturns409() throws Exception {
         CorpusKey key = CorpusKey.of(CORPUS_KEY);
+        org.mockito.Mockito.doThrow(new cn.com.vastbase.vastcortex.common.exception.VastCortexConflictException(
+                        "MANAGED 语料不支持整库 rebuild，请使用 documents/* 文件动作: " + key))
+                .when(ragCorpusAdminService).requestRebuild(key, false);
+
+        mockMvc.perform(post("/api/v1/admin/rag/corpora/" + CORPUS_KEY + "/rebuild")
+                        .header("Authorization", "Bearer " + TOKEN))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value("conflict"));
+    }
+
+    @Test
+    void rebuildReturns503WhenEmbeddingUnavailable() throws Exception {
+        CorpusKey key = CorpusKey.of("manual");
         org.mockito.Mockito.doThrow(new cn.com.vastbase.vastcortex.common.exception.VastCortexLLMUnavailableException(
                 "embedding unavailable; cannot rebuild corpus " + key))
                 .when(ragCorpusAdminService).requestRebuild(key, false);
 
-        mockMvc.perform(post("/api/v1/admin/rag/corpora/" + CORPUS_KEY + "/rebuild")
+        mockMvc.perform(post("/api/v1/admin/rag/corpora/manual/rebuild")
                         .header("Authorization", "Bearer " + TOKEN))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.error").value("llm_unavailable"));

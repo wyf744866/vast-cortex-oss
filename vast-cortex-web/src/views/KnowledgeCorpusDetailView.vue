@@ -8,7 +8,12 @@ import {
 import CorpusDetailPanel from '@/components/CorpusDetailPanel.vue'
 import DashboardPage from '@/components/DashboardPage.vue'
 import DashboardPanel from '@/components/DashboardPanel.vue'
-import { stopAllProgressPoll, stopProgressPollKey, useCorpusRebuild } from '@/composables/useCorpusRebuild'
+import {
+  stopAllProgressPoll,
+  stopProgressPollKey,
+  syncDocumentActivityPoll,
+  useCorpusRebuild,
+} from '@/composables/useCorpusRebuild'
 import type { RagCorpusDetail } from '@/types/admin'
 import { NButton, useMessage } from 'naive-ui'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -53,9 +58,16 @@ function updateDetailIfCurrent(updated: RagCorpusDetail): void {
   }
 }
 
-const { isRebuilding, requestRebuild, ensureProgressPoll } = useCorpusRebuild({
+const { isRebuilding, requestRebuild, ensureProgressPoll, ensureDocumentActivityPoll } = useCorpusRebuild({
   onDetailUpdate: updateDetailIfCurrent,
 })
+
+function onDocumentActivity(): void {
+  if (corpusKey.value === '') {
+    return
+  }
+  ensureDocumentActivityPoll(corpusKey.value)
+}
 
 const rebuilding = computed(() => isRebuilding(corpusKey.value))
 
@@ -79,6 +91,7 @@ async function loadDetail(key: string): Promise<void> {
     if (detail.value != null && detail.value.index != null && detail.value.index.status === 'BUILDING') {
       ensureProgressPoll(key, detail.value.index.status)
     }
+    syncDocumentActivityPoll(detail.value)
   } catch (err) {
     detail.value = null
     message.error(apiErrorMessage(err, '加载语料库详情失败'))
@@ -160,6 +173,7 @@ onUnmounted(() => {
         @refresh="refreshDetail"
         @rebuild="onRebuild"
         @delete="onDelete"
+        @document-activity="onDocumentActivity"
       />
     </DashboardPanel>
   </DashboardPage>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.com.vastbase.vastcortex.rag.corpus.mapper.CorpusDocumentMapper">
+
+    <update id="claimStatus">
+        UPDATE vast_cortex.rag_corpus_document
+        SET status = #{toStatus},
+            updated_at = #{updatedAt}
+        WHERE id = #{id}
+          AND status IN
+        <foreach collection="fromStatuses" item="s" open="(" separator="," close=")">
+            #{s}
+        </foreach>
+    </update>
+
+    <select id="countByStatus" resultType="java.util.HashMap">
+        SELECT status AS status, COUNT(*) AS cnt
+        FROM vast_cortex.rag_corpus_document
+        WHERE corpus_key = #{corpusKey}
+        GROUP BY status
+    </select>
+
+</mapper>

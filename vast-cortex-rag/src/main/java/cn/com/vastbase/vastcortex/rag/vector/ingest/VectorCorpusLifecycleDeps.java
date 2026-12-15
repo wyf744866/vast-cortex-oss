@@ -29,6 +29,7 @@ record VectorCorpusLifecycleDeps(
         ApplicationEventPublisher eventPublisher,
         CorpusIngestPipeline documentChunker,
         CorpusRegistry corpusRegistry,
-        Consumer<CorpusKey> onRebuildSuccess
+        Consumer<CorpusKey> onRebuildSuccess,
+        VectorIngestSupport ingestSupport
 ) {
 }

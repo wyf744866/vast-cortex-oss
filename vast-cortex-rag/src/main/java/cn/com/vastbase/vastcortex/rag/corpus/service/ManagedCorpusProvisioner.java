@@ -37,12 +37,23 @@ public class ManagedCorpusProvisioner {
                         "embedding unavailable; cannot provision vector table for " + key));
         int dims = vectorStoreFactory.resolveEmbeddingDimensions(emb);
         String table = key.vectorTableName();
-        if (jdbcHelper.tableExists(VectorStoreFactory.VECTOR_SCHEMA, table)) {
-            return;
+        String schema = VectorStoreFactory.VECTOR_SCHEMA;
+        if (jdbcHelper.tableExists(schema, table)) {
+            Integer tableDims = jdbcHelper.readEmbeddingColumnDimensions(schema, table);
+            if (tableDims != null && tableDims != dims) {
+                // 维度不一致：删表后按当前模型重建
+                dropVectorTables(key);
+            } else {
+                // 同 key 删库竞态可能留下空壳表；清空遗留行，避免日后混入检索
+                String fqn = schema + "." + table;
+                int cleared = jdbcHelper.jdbcTemplate().update("DELETE FROM " + fqn);
+                log.info("Cleared existing vector table {} (rows={}, dimensions={})",
+                        fqn, cleared, tableDims);
+                return;
+            }
         }
         vectorStoreFactory.createStore(emb.embeddingModel(), table, dims);
-        log.info("Provisioned vector table {}.{} (dimensions={})",
-                VectorStoreFactory.VECTOR_SCHEMA, table, dims);
+        log.info("Provisioned vector table {}.{} (dimensions={})", schema, table, dims);
     }
 
     public void dropVectorTables(CorpusKey key) {

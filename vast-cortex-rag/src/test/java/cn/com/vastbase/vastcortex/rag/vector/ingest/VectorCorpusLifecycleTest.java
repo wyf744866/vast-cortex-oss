@@ -440,7 +440,8 @@ class VectorCorpusLifecycleTest {
                 eventPublisher,
                 mock(CorpusIngestPipeline.class),
                 mockRegistry(key),
-                k -> { });
+                k -> { },
+                new VectorIngestSupport(props));
         return new VectorCorpusLifecycle(key, directoryName, deps);
     }
 
@@ -464,7 +465,8 @@ class VectorCorpusLifecycleTest {
                 mock(ApplicationEventPublisher.class),
                 mock(CorpusIngestPipeline.class),
                 registry,
-                k -> { });
+                k -> { },
+                new VectorIngestSupport(props));
         return new VectorCorpusLifecycle(key, BundledCorpusKeys.directoryName(key), deps);
     }
 

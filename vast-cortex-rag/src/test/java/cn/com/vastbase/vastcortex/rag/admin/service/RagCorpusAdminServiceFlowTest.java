@@ -1,5 +1,6 @@
 package cn.com.vastbase.vastcortex.rag.admin.service;
 
+import cn.com.vastbase.vastcortex.common.exception.VastCortexConflictException;
 import cn.com.vastbase.vastcortex.rag.api.KnowledgeQuery;
 import cn.com.vastbase.vastcortex.rag.api.KnowledgeRetrieve;
 import cn.com.vastbase.vastcortex.rag.api.RetrievalHitItem;
@@ -11,6 +12,7 @@ import cn.com.vastbase.vastcortex.rag.corpus.ingest.parser.TxtDocumentParser;
 import cn.com.vastbase.vastcortex.rag.corpus.model.ChunkPolicy;
 import cn.com.vastbase.vastcortex.rag.corpus.model.ChunkPolicyType;
 import cn.com.vastbase.vastcortex.rag.corpus.service.CorpusDocumentCountService;
+import cn.com.vastbase.vastcortex.rag.corpus.service.CorpusDocumentLedgerService;
 import cn.com.vastbase.vastcortex.rag.corpus.service.CorpusDefinitionService;
 import cn.com.vastbase.vastcortex.rag.corpus.service.CorpusDefinitionServiceImpl;
 import cn.com.vastbase.vastcortex.rag.corpus.model.CorpusKey;
@@ -22,6 +24,7 @@ import cn.com.vastbase.vastcortex.rag.corpus.store.CorpusImportResult;
 import cn.com.vastbase.vastcortex.rag.admin.model.RagCorpusDetailView;
 import cn.com.vastbase.vastcortex.rag.admin.model.RagSearchResultView;
 import cn.com.vastbase.vastcortex.rag.admin.service.impl.RagCorpusAdminServiceImpl;
+import cn.com.vastbase.vastcortex.rag.vector.ingest.ManagedCorpusIndexer;
 import cn.com.vastbase.vastcortex.rag.vector.ingest.VectorIndexIngestor;
 import cn.com.vastbase.vastcortex.rag.vector.model.VectorIndexSnapshot;
 import cn.com.vastbase.vastcortex.rag.vector.support.VectorIndexStateHolder;
@@ -42,6 +45,7 @@ import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -76,6 +80,8 @@ class RagCorpusAdminServiceFlowTest {
         CorpusFileStore fileStore = new CorpusFileStore();
         provisioner = mock(ManagedCorpusProvisioner.class);
         vectorIndexIngestor = mock(VectorIndexIngestor.class);
+        ManagedCorpusIndexer managedIndexer = mock(ManagedCorpusIndexer.class);
+        when(vectorIndexIngestor.managedIndexer()).thenReturn(managedIndexer);
         VectorIndexStateHolder stateHolder = mock(VectorIndexStateHolder.class);
         knowledgeRetrieve = mock(KnowledgeRetrieve.class);
         DocumentParserRegistry parserRegistry = new DocumentParserRegistry(
@@ -86,9 +92,14 @@ class RagCorpusAdminServiceFlowTest {
 
         CorpusDocumentCountService documentCountService =
                 new CorpusDocumentCountService(corpusRegistry, fileStore, properties);
+        CorpusDocumentLedgerService ledgerService = mock(CorpusDocumentLedgerService.class);
+        cn.com.vastbase.vastcortex.rag.corpus.mapper.CorpusDocumentMapper documentMapper =
+                mock(cn.com.vastbase.vastcortex.rag.corpus.mapper.CorpusDocumentMapper.class);
 
         when(stateHolder.snapshot(any())).thenReturn(
                 new VectorIndexSnapshot(VectorIndexStatus.EMPTY, "", "", null, "", 0L));
+        when(ledgerService.stats(any())).thenReturn(
+                cn.com.vastbase.vastcortex.rag.admin.model.CorpusDocumentStats.empty());
 
         service = new RagCorpusAdminServiceImpl(
                 corpusRegistry,
@@ -100,8 +111,11 @@ class RagCorpusAdminServiceFlowTest {
                 knowledgeRetrieve,
                 parserRegistry,
                 documentCountService,
+                ledgerService,
+                documentMapper,
                 properties);
         corpusKey = CorpusKey.of(CORPUS_KEY);
+        when(ledgerService.countDocuments(corpusKey)).thenReturn(1);
     }
 
     @Test
@@ -130,8 +144,11 @@ class RagCorpusAdminServiceFlowTest {
         RagCorpusDetailView afterImport = service.getCorpus(corpusKey);
         assertEquals(1, afterImport.documentCount());
 
-        service.requestRebuild(corpusKey, false);
-        verify(vectorIndexIngestor).requestRebuild(corpusKey, false);
+        org.mockito.Mockito.doThrow(new VastCortexConflictException(
+                        "MANAGED 语料不支持整库 rebuild，请使用 documents/* 文件动作: " + corpusKey))
+                .when(vectorIndexIngestor).requestRebuild(corpusKey, false);
+        assertThrows(VastCortexConflictException.class,
+                () -> service.requestRebuild(corpusKey, false));
 
         when(knowledgeRetrieve.isAvailable(corpusKey)).thenReturn(true);
         when(knowledgeRetrieve.searchHits(any(KnowledgeQuery.class))).thenReturn(

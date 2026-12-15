@@ -131,6 +131,7 @@ class VectorCorpusLifecycle {
     private final String bakTable;
     private final String liveIndex;
     private final String nextIndex;
+    private final VectorIngestSupport ingestSupport;
 
     VectorCorpusLifecycle(CorpusKey corpusKey, String directoryName,
                           VectorCorpusLifecycleDeps deps) {
@@ -147,6 +148,7 @@ class VectorCorpusLifecycle {
         this.jdbcHelper = deps.jdbcHelper();
         this.vectorStoreFactory = deps.vectorStoreFactory();
         this.eventPublisher = deps.eventPublisher();
+        this.ingestSupport = deps.ingestSupport();
         this.transactionTemplate = new TransactionTemplate(
                 new DataSourceTransactionManager(jdbcHelper.dataSource()));
         this.executor = Executors.newSingleThreadExecutor(r -> {
@@ -484,11 +486,7 @@ class VectorCorpusLifecycle {
 
     /** ingest 写入用失败退避包装；检索槽 {@link #openLiveVectorStore} 不走这里。 */
     EmbeddingModel wrapForIngest(EmbeddingModel embeddingModel) {
-        RagProperties.Ingest ingest = properties.getIngest();
-        return new IngestRetryEmbeddingModel(
-                embeddingModel,
-                ingest.getEmbedRetryMaxAttempts(),
-                ingest.getEmbedRetryInitialExponent());
+        return ingestSupport.wrapForIngest(embeddingModel);
     }
 
     private record VectorOpenResult(VectorStore store, boolean dimensionChanged) {
@@ -592,17 +590,7 @@ class VectorCorpusLifecycle {
     // ---- ingest 批写与代际 ----
 
     private void addChunksInBatches(VectorStore store, List<Document> chunks) {
-        if (chunks == null || chunks.isEmpty()) {
-            return;
-        }
-        int batchSize = properties.getIngest().getEmbedBatchSize();
-        int total = chunks.size();
-        for (int from = 0; from < total; from += batchSize) {
-            int to = Math.min(from + batchSize, total);
-            List<Document> batch = new ArrayList<>(chunks.subList(from, to));
-            store.add(batch);
-            log.info("[{}] vector ingest progress: {}/{} chunks", corpusKey, to, total);
-        }
+        ingestSupport.addChunksInBatches(corpusKey::toString, store, chunks);
     }
 
     /** 给本批语料打上重建代际标识（源文档级，splitter 会传播到各 chunk）。 */

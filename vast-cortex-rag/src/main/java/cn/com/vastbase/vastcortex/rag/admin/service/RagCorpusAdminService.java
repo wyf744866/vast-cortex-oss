@@ -3,6 +3,8 @@ package cn.com.vastbase.vastcortex.rag.admin.service;
 import cn.com.vastbase.vastcortex.rag.corpus.model.ChunkPolicy;
 import cn.com.vastbase.vastcortex.rag.corpus.model.CorpusKey;
 import cn.com.vastbase.vastcortex.rag.corpus.store.CorpusImportResult;
+import cn.com.vastbase.vastcortex.rag.admin.model.CorpusDocumentActionResult;
+import cn.com.vastbase.vastcortex.rag.admin.model.CorpusDocumentPage;
 import cn.com.vastbase.vastcortex.rag.admin.model.RagCorpusDetailView;
 import cn.com.vastbase.vastcortex.rag.admin.model.RagSearchResultView;
 
@@ -57,4 +59,21 @@ public interface RagCorpusAdminService {
     RagSearchResultView search(CorpusKey corpus, String query, Map<String, String> filters, int topK);
 
     List<String> listParserExtensions();
+
+    CorpusDocumentPage listDocuments(
+            CorpusKey key, String status, String keyword, int page, int pageSize);
+
+    CorpusDocumentActionResult parseDocuments(CorpusKey key, List<String> ids);
+
+    CorpusDocumentActionResult parsePending(CorpusKey key);
+
+    CorpusDocumentActionResult indexDocuments(CorpusKey key, List<String> ids);
+
+    CorpusDocumentActionResult indexPending(CorpusKey key);
+
+    CorpusDocumentActionResult reindexAll(CorpusKey key);
+
+    CorpusDocumentActionResult reparse(CorpusKey key, String documentId);
+
+    void deleteDocument(CorpusKey key, String documentId);
 }

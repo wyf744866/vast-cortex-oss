@@ -25,8 +25,11 @@ public class VectorStoreJdbcHelper {
 
     private static final String EMBEDDING_COLUMN = "embedding";
     private static final String SQL_DROP_TABLE_IF_EXISTS = "DROP TABLE IF EXISTS ";
-    /** 与 Lifecycle 写入 metadata 的代际键一致。 */
+    /** 与 Lifecycle / ManagedCorpusIndexer 写入 metadata 的代际键一致。 */
     private static final String REBUILD_ID_META = "rebuild_id";
+
+    /** MANAGED 单文件入库写入 metadata 的文件标识键。 */
+    private static final String FILE_ID_META = "file_id";
 
     private final DataSource dataSource;
     private final JdbcTemplate jdbc;
@@ -156,5 +159,35 @@ public class VectorStoreJdbcHelper {
                 "DELETE FROM " + fqn
                         + " WHERE metadata->>'" + REBUILD_ID_META + "' = ?",
                 rebuildId);
+    }
+
+    /**
+     * 删除某文件非 keepRebuildId 的行（含无 rebuild_id 的历史行）。返回删除行数。
+     */
+    public int deleteFileOtherGenerations(String fqn, String fileId, String keepRebuildId) {
+        return jdbc.update(
+                "DELETE FROM " + fqn
+                        + " WHERE metadata->>'" + FILE_ID_META + "' = ?"
+                        + " AND (metadata->>'" + REBUILD_ID_META + "') IS DISTINCT FROM ?",
+                fileId,
+                keepRebuildId);
+    }
+
+    /** 删除某文件指定 rebuild_id 的半成品行。返回删除行数。 */
+    public int deleteFileGeneration(String fqn, String fileId, String rebuildId) {
+        return jdbc.update(
+                "DELETE FROM " + fqn
+                        + " WHERE metadata->>'" + FILE_ID_META + "' = ?"
+                        + " AND metadata->>'" + REBUILD_ID_META + "' = ?",
+                fileId,
+                rebuildId);
+    }
+
+    /** 删除某文件的全部向量行。返回删除行数。 */
+    public int deleteByFile(String fqn, String fileId) {
+        return jdbc.update(
+                "DELETE FROM " + fqn
+                        + " WHERE metadata->>'" + FILE_ID_META + "' = ?",
+                fileId);
     }
 }

@@ -2,8 +2,13 @@ package cn.com.vastbase.vastcortex.controller;
 
 import cn.com.vastbase.vastcortex.api.dto.RagCorpusCreateRequest;
 import cn.com.vastbase.vastcortex.api.dto.RagCorpusDetailResponse;
+import cn.com.vastbase.vastcortex.api.dto.RagCorpusDocumentActionResponse;
+import cn.com.vastbase.vastcortex.api.dto.RagCorpusDocumentIdsRequest;
+import cn.com.vastbase.vastcortex.api.dto.RagCorpusDocumentPageResponse;
 import cn.com.vastbase.vastcortex.api.dto.RagCorpusImportResponse;
 import cn.com.vastbase.vastcortex.api.dto.RagCorpusPatchRequest;
+import cn.com.vastbase.vastcortex.rag.admin.model.CorpusDocumentActionResult;
+import cn.com.vastbase.vastcortex.rag.admin.model.CorpusDocumentPage;
 import cn.com.vastbase.vastcortex.rag.corpus.model.ChunkPolicy;
 import cn.com.vastbase.vastcortex.rag.corpus.model.ChunkPolicyType;
 import cn.com.vastbase.vastcortex.rag.corpus.model.CorpusKey;
@@ -181,6 +186,90 @@ public class RagCorpusAdminController {
             @PathVariable @Parameter(description = "场景库 key") String key,
             @Parameter(description = "是否强制重建（忽略指纹未变）") @RequestParam(value = "force", defaultValue = "false") boolean force) {
         ragCorpusAdminService.requestRebuild(CorpusKey.of(key), force);
+    }
+
+    @Operation(summary = "分页列出 MANAGED 语料文件")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "查询成功"),
+            @ApiResponse(responseCode = "401", description = "JWT 缺失或无效"),
+            @ApiResponse(responseCode = "404", description = "语料库不存在"),
+            @ApiResponse(responseCode = "409", description = "BUNDLED 语料不支持")
+    })
+    @RequireRoles({UserRole.USER, UserRole.ADMIN, UserRole.SUPERADMIN})
+    @GetMapping("/{key}/documents")
+    public RagCorpusDocumentPageResponse listDocuments(
+            @PathVariable @Parameter(description = "场景库 key") String key,
+            @RequestParam(value = "status", required = false) @Parameter(description = "台账状态过滤") String status,
+            @RequestParam(value = "keyword", required = false) @Parameter(description = "相对路径关键字") String keyword,
+            @RequestParam(value = "page", defaultValue = "1") int page,
+            @RequestParam(value = "pageSize", defaultValue = "20") int pageSize) {
+        CorpusDocumentPage result = ragCorpusAdminService.listDocuments(
+                CorpusKey.of(key), status, keyword, page, pageSize);
+        return RagCorpusDocumentPageResponse.from(result);
+    }
+
+    @Operation(summary = "批量解析文件")
+    @PostMapping("/{key}/documents/parse")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public RagCorpusDocumentActionResponse parseDocuments(
+            @PathVariable String key,
+            @Valid @RequestBody RagCorpusDocumentIdsRequest request) {
+        CorpusDocumentActionResult result = ragCorpusAdminService.parseDocuments(
+                CorpusKey.of(key), request.getIds());
+        return RagCorpusDocumentActionResponse.from(result);
+    }
+
+    @Operation(summary = "解析所有待处理文件（UPLOADED）")
+    @PostMapping("/{key}/documents/parse-pending")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public RagCorpusDocumentActionResponse parsePending(@PathVariable String key) {
+        return RagCorpusDocumentActionResponse.from(ragCorpusAdminService.parsePending(CorpusKey.of(key)));
+    }
+
+    @Operation(summary = "批量入库文件")
+    @PostMapping("/{key}/documents/index")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public RagCorpusDocumentActionResponse indexDocuments(
+            @PathVariable String key,
+            @Valid @RequestBody RagCorpusDocumentIdsRequest request) {
+        CorpusDocumentActionResult result = ragCorpusAdminService.indexDocuments(
+                CorpusKey.of(key), request.getIds());
+        return RagCorpusDocumentActionResponse.from(result);
+    }
+
+    @Operation(summary = "入库所有待处理文件（PARSED）")
+    @PostMapping("/{key}/documents/index-pending")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public RagCorpusDocumentActionResponse indexPending(@PathVariable String key) {
+        return RagCorpusDocumentActionResponse.from(ragCorpusAdminService.indexPending(CorpusKey.of(key)));
+    }
+
+    @Operation(summary = "全部重新入库")
+    @PostMapping("/{key}/documents/reindex-all")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public RagCorpusDocumentActionResponse reindexAll(@PathVariable String key) {
+        return RagCorpusDocumentActionResponse.from(ragCorpusAdminService.reindexAll(CorpusKey.of(key)));
+    }
+
+    @Operation(summary = "重新解析单个文件")
+    @PostMapping("/{key}/documents/{id}/reparse")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public RagCorpusDocumentActionResponse reparse(
+            @PathVariable String key,
+            @PathVariable @Parameter(description = "台账行 id") String id) {
+        return RagCorpusDocumentActionResponse.from(ragCorpusAdminService.reparse(CorpusKey.of(key), id));
+    }
+
+    @Operation(summary = "删除单个文件")
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "删除成功"),
+            @ApiResponse(responseCode = "404", description = "文件不存在"),
+            @ApiResponse(responseCode = "409", description = "处理中或 BUNDLED 语料")
+    })
+    @DeleteMapping("/{key}/documents/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteDocument(@PathVariable String key, @PathVariable String id) {
+        ragCorpusAdminService.deleteDocument(CorpusKey.of(key), id);
     }
 
     private static ChunkPolicy resolveChunkPolicy(String type, String paramsJson) {
