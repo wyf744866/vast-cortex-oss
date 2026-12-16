@@ -1,5 +1,6 @@
 import http from '@/api/http'
 import type {
+  RagChunkPreset,
   RagCorpusCreateBody,
   RagCorpusDetail,
   RagCorpusDocumentActionResult,
@@ -71,6 +72,10 @@ export function searchRag(body: RagSearchRequest): Promise<RagSearchResponse> {
 
 export function listParserExtensions(): Promise<RagParserExtensions> {
   return http.get<RagParserExtensions>('/rag/parsers').then((r) => r.data)
+}
+
+export function listChunkPresets(): Promise<RagChunkPreset[]> {
+  return http.get<RagChunkPreset[]>('/rag/chunk-presets').then((r) => r.data)
 }
 
 function corpusDocumentsPath(key: string, suffix = ''): string {

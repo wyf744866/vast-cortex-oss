@@ -7,6 +7,8 @@ import cn.com.vastbase.vastcortex.rag.corpus.CorpusDocumentH2Support;
 import cn.com.vastbase.vastcortex.rag.corpus.constant.CorpusDocumentConstants;
 import cn.com.vastbase.vastcortex.rag.corpus.entity.CorpusDocumentRecord;
 import cn.com.vastbase.vastcortex.rag.corpus.ingest.TokenTextChunker;
+import cn.com.vastbase.vastcortex.rag.corpus.ingest.preset.ChunkPresetDispatcher;
+import cn.com.vastbase.vastcortex.rag.corpus.service.CorpusDefinitionService;
 import cn.com.vastbase.vastcortex.rag.corpus.mapper.CorpusDocumentMapper;
 import cn.com.vastbase.vastcortex.rag.corpus.model.CorpusDefinition;
 import cn.com.vastbase.vastcortex.rag.corpus.model.CorpusDocumentStatus;
@@ -121,6 +123,8 @@ class ManagedCorpusIndexerTest {
         when(metaService.load(any())).thenReturn(null);
         stateHolder = new VectorIndexStateHolder();
         provisioner = mock(ManagedCorpusProvisioner.class);
+        CorpusDefinitionService definitionService = mock(CorpusDefinitionService.class);
+        when(definitionService.findByKey(corpusKey)).thenReturn(Optional.of(definition));
 
         indexer = new ManagedCorpusIndexer(
                 properties,
@@ -131,7 +135,8 @@ class ManagedCorpusIndexerTest {
                 metaService,
                 stateHolder,
                 new VectorIngestSupport(properties),
-                new TokenTextChunker(properties),
+                new ChunkPresetDispatcher(new TokenTextChunker(properties), embeddingGateway),
+                definitionService,
                 ledger,
                 mock(CorpusDocumentParseService.class),
                 provisioner);

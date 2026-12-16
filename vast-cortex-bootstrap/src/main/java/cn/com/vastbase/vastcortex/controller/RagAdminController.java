@@ -1,8 +1,10 @@
 package cn.com.vastbase.vastcortex.controller;
 
+import cn.com.vastbase.vastcortex.api.dto.ChunkPresetResponse;
 import cn.com.vastbase.vastcortex.api.dto.RagIndexStatusResponse;
 import cn.com.vastbase.vastcortex.api.dto.RagSearchRequest;
 import cn.com.vastbase.vastcortex.api.dto.RagSearchResponse;
+import cn.com.vastbase.vastcortex.rag.corpus.model.ChunkPresetEntry;
 import cn.com.vastbase.vastcortex.rag.corpus.model.CorpusKey;
 import cn.com.vastbase.vastcortex.rag.admin.service.RagCorpusAdminService;
 import cn.com.vastbase.vastcortex.rag.admin.service.RagIndexAdminService;
@@ -20,6 +22,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -86,5 +89,24 @@ public class RagAdminController {
     @GetMapping("/parsers")
     public Map<String, List<String>> parsers() {
         return Map.of("extensions", ragCorpusAdminService.listParserExtensions());
+    }
+
+    @Operation(summary = "列出 MANAGED 分块预设",
+            description = "六套 id、展示名与说明。semantic 是否可选由控制台结合系统 Embedding 决定。")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "查询成功"),
+            @ApiResponse(responseCode = "401", description = "JWT 缺失或无效")
+    })
+    @RequireRoles({UserRole.USER, UserRole.ADMIN, UserRole.SUPERADMIN})
+    @GetMapping("/chunk-presets")
+    public List<ChunkPresetResponse> chunkPresets() {
+        List<ChunkPresetEntry> entries = ragCorpusAdminService.listChunkPresets();
+        List<ChunkPresetResponse> out = new ArrayList<>();
+        if (entries != null) {
+            for (ChunkPresetEntry entry : entries) {
+                out.add(ChunkPresetResponse.from(entry));
+            }
+        }
+        return out;
     }
 }

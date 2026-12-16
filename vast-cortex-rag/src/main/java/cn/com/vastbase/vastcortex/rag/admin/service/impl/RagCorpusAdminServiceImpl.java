@@ -9,6 +9,10 @@ import cn.com.vastbase.vastcortex.rag.config.RagProperties;
 import cn.com.vastbase.vastcortex.rag.corpus.ingest.parser.DocumentParserRegistry;
 import cn.com.vastbase.vastcortex.rag.corpus.model.ChunkPolicy;
 import cn.com.vastbase.vastcortex.rag.corpus.model.ChunkPolicyType;
+import cn.com.vastbase.vastcortex.rag.corpus.model.ChunkPresetCatalog;
+import cn.com.vastbase.vastcortex.rag.corpus.model.ChunkPresetEntry;
+import cn.com.vastbase.vastcortex.rag.corpus.model.ChunkPresetId;
+import cn.com.vastbase.vastcortex.rag.corpus.model.ChunkPresetSupport;
 import cn.com.vastbase.vastcortex.rag.corpus.service.CorpusDocumentCountService;
 import cn.com.vastbase.vastcortex.rag.corpus.service.CorpusDocumentLedgerService;
 import cn.com.vastbase.vastcortex.rag.corpus.entity.CorpusDocumentRecord;
@@ -119,6 +123,11 @@ public class RagCorpusAdminServiceImpl implements RagCorpusAdminService {
     }
 
     @Override
+    public List<ChunkPresetEntry> listChunkPresets() {
+        return ChunkPresetCatalog.list();
+    }
+
+    @Override
     public RagCorpusDetailView createManagedCorpus(
             String key,
             String displayName,
@@ -126,7 +135,8 @@ public class RagCorpusAdminServiceImpl implements RagCorpusAdminService {
             List<String> filterKeys,
             ChunkPolicy chunkPolicy,
             int topK,
-            String createdBy) {
+            String createdBy,
+            String chunkPresetId) {
         CorpusKey corpusKey = CorpusKey.of(key);
         if (corpusRegistry.find(corpusKey).isPresent()) {
             throw new VastCortexConflictException("corpus already exists: " + corpusKey);
@@ -136,10 +146,7 @@ public class RagCorpusAdminServiceImpl implements RagCorpusAdminService {
             throw new VastCortexBadRequestException(
                     "managed corpus count exceeds max " + CorpusRegistryConstants.MANAGED_CORPUS_MAX_COUNT);
         }
-        ChunkPolicy resolvedPolicy = chunkPolicy == null ? ChunkPolicy.of(ChunkPolicyType.GENERIC_TOKEN) : chunkPolicy;
-        if (resolvedPolicy.type() != ChunkPolicyType.GENERIC_TOKEN) {
-            throw new VastCortexBadRequestException("MANAGED corpus must use GENERIC_TOKEN chunk policy");
-        }
+        ChunkPolicy resolvedPolicy = managedPolicy(chunkPolicy, chunkPresetId);
         String directoryName = key.trim();
         Path knowledgeRoot = knowledgeRoot();
         try {
@@ -173,7 +180,8 @@ public class RagCorpusAdminServiceImpl implements RagCorpusAdminService {
             String description,
             List<String> filterKeys,
             ChunkPolicy chunkPolicy,
-            Boolean enabled) {
+            Boolean enabled,
+            String chunkPresetId) {
         CorpusDefinition existing = corpusRegistry.find(key)
                 .orElseThrow(() -> new VastCortexNotFoundException("corpus not found: " + key));
         boolean indexStale = existing.indexStale();
@@ -181,8 +189,10 @@ public class RagCorpusAdminServiceImpl implements RagCorpusAdminService {
         String newDescription = description == null ? existing.description() : description;
         List<String> newFilterKeys = filterKeys == null ? existing.filterKeys() : normalizeFilterKeys(filterKeys);
         ChunkPolicy newPolicy = chunkPolicy == null ? existing.chunkPolicy() : chunkPolicy;
+        newPolicy = applyManagedPreset(existing.origin(), newPolicy, chunkPresetId);
         boolean newEnabled = enabled == null ? existing.enabled() : enabled;
-        if (!Objects.equals(existing.chunkPolicy(), newPolicy)
+        // 只改分块预设不标 indexStale，也不改文件状态或向量；须再次入库才按新预设切块
+        if (ChunkPresetSupport.changesIndexStructure(existing.chunkPolicy(), newPolicy)
                 || !Objects.equals(existing.filterKeys(), newFilterKeys)) {
             indexStale = true;
         }
@@ -472,6 +482,31 @@ public class RagCorpusAdminServiceImpl implements RagCorpusAdminService {
 
     private Path knowledgeRoot() {
         return Path.of(properties.getKnowledgePath()).toAbsolutePath().normalize();
+    }
+
+    private static ChunkPolicy managedPolicy(ChunkPolicy chunkPolicy, String chunkPresetId) {
+        ChunkPolicy resolved = chunkPolicy == null ? ChunkPolicy.of(ChunkPolicyType.GENERIC_TOKEN) : chunkPolicy;
+        ChunkPresetId preset = (chunkPresetId == null || chunkPresetId.isBlank())
+                ? ChunkPresetId.GENERAL
+                : ChunkPresetSupport.requireValid(chunkPresetId);
+        return withChunkPreset(resolved, preset);
+    }
+
+    /** BUNDLED 忽略产品预设；MANAGED 写入 params，类型保持 GENERIC_TOKEN。 */
+    private static ChunkPolicy applyManagedPreset(
+            CorpusOrigin origin, ChunkPolicy policy, String chunkPresetId) {
+        if (origin != CorpusOrigin.MANAGED || chunkPresetId == null || chunkPresetId.isBlank()) {
+            return policy;
+        }
+        return withChunkPreset(policy, ChunkPresetSupport.requireValid(chunkPresetId));
+    }
+
+    private static ChunkPolicy withChunkPreset(ChunkPolicy policy, ChunkPresetId preset) {
+        if (policy.type() != ChunkPolicyType.GENERIC_TOKEN) {
+            throw new VastCortexBadRequestException("MANAGED corpus must use GENERIC_TOKEN chunk policy");
+        }
+        return new ChunkPolicy(
+                ChunkPolicyType.GENERIC_TOKEN, ChunkPresetSupport.write(policy.paramsJson(), preset));
     }
 
     private static String requireDisplayName(String displayName) {

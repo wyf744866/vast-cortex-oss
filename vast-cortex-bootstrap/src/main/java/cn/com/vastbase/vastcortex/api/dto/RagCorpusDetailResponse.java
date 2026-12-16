@@ -2,6 +2,7 @@ package cn.com.vastbase.vastcortex.api.dto;
 
 import cn.com.vastbase.vastcortex.rag.corpus.model.ChunkPolicy;
 import cn.com.vastbase.vastcortex.rag.corpus.model.ChunkPolicyType;
+import cn.com.vastbase.vastcortex.rag.corpus.model.ChunkPresetSupport;
 import cn.com.vastbase.vastcortex.rag.corpus.model.CorpusOrigin;
 import cn.com.vastbase.vastcortex.rag.admin.model.RagCorpusDetailView;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -39,6 +40,10 @@ public class RagCorpusDetailResponse {
     @Schema(description = "切块策略参数 JSON")
     private String chunkPolicyParams;
 
+    @Schema(description = "MANAGED 分块预设；BUNDLED 为 null",
+            allowableValues = {"general", "separator", "qa", "book", "laws", "semantic"})
+    private String chunkPresetId;
+
     @Schema(description = "默认 topK")
     private int topK;
 
@@ -74,6 +79,9 @@ public class RagCorpusDetailResponse {
             ChunkPolicyType type = policy.type();
             r.chunkPolicyType = type == null ? "" : type.name();
             r.chunkPolicyParams = policy.paramsJson() == null ? "" : policy.paramsJson();
+            r.chunkPresetId = ChunkPresetSupport.detailWire(origin, policy.paramsJson());
+        } else {
+            r.chunkPresetId = ChunkPresetSupport.detailWire(origin, null);
         }
         r.topK = view.topK();
         r.enabled = view.enabled();
@@ -117,6 +125,10 @@ public class RagCorpusDetailResponse {
 
     public String getChunkPolicyParams() {
         return chunkPolicyParams;
+    }
+
+    public String getChunkPresetId() {
+        return chunkPresetId;
     }
 
     public int getTopK() {

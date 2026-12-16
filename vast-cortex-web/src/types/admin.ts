@@ -99,6 +99,8 @@ export interface RagCorpusDetail {
   filterKeys: string[]
   chunkPolicyType: string
   chunkPolicyParams: string
+  /** MANAGED 分块预设；BUNDLED 为 null */
+  chunkPresetId?: string | null
   topK: number
   enabled: boolean
   indexStale: boolean
@@ -148,12 +150,20 @@ export interface RagCorpusDocumentPage {
   documentStats: RagCorpusDocumentStats
 }
 
+/** 对齐 ChunkPresetResponse */
+export interface RagChunkPreset {
+  id: string
+  displayName: string
+  description: string
+}
+
 /** 对齐 RagCorpusCreateRequest */
 export interface RagCorpusCreateBody {
   key: string
   displayName: string
   description?: string
   topK?: number
+  chunkPresetId?: string
 }
 
 /** 对齐 RagCorpusPatchRequest */
@@ -161,6 +171,7 @@ export interface RagCorpusPatchBody {
   displayName?: string
   description?: string
   enabled?: boolean
+  chunkPresetId?: string
 }
 
 /** 对齐 RagSearchRequest */

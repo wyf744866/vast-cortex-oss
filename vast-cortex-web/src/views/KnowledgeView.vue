@@ -16,7 +16,7 @@ import {
 import { useAuthStore } from '@/stores/auth'
 import type { RagCorpusCreateBody, RagCorpusDetail } from '@/types/admin'
 import { ragStatusLabel, ragStatusTagType } from '@/utils/ragStatus'
-import { SYSTEM_EMBEDDING_ALIAS } from '@/utils/systemModelLabels'
+import { SYSTEM_EMBEDDING_ALIAS, SYSTEM_OCR_ALIAS } from '@/utils/systemModelLabels'
 import { Plus } from '@vicons/tabler'
 import { NAlert, NButton, NIcon, NTabPane, NTabs, NTag, useMessage } from 'naive-ui'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -61,6 +61,17 @@ const embeddingReady = computed(() => {
 
 const showEmbeddingHint = computed(() => {
   return activeTab.value === 'builtin' && systemModels.settled.value && !embeddingReady.value
+})
+
+const ocrReady = computed(() => {
+  if (!systemModels.settled.value) {
+    return true
+  }
+  return systemModels.aliasPresent(SYSTEM_OCR_ALIAS)
+})
+
+const showOcrHint = computed(() => {
+  return activeTab.value === 'builtin' && systemModels.settled.value && !ocrReady.value
 })
 
 function updateCorpusInList(updated: RagCorpusDetail): void {
@@ -222,6 +233,17 @@ onUnmounted(() => {
           :bordered="false"
         >
           内置知识库的索引构建与检索依赖系统 Embedding。请先在
+          <button type="button" class="alert-link" @click="goModels">模型管理</button>
+          中指定。
+        </NAlert>
+        <NAlert
+          v-if="showOcrHint"
+          type="info"
+          title="未指定系统 OCR"
+          style="margin-bottom: 12px"
+          :bordered="false"
+        >
+          扫描版 PDF 与图片（jpg / jpeg / png / webp）解析需要系统 OCR；纯文本与带文字层的 PDF 不受影响。可在
           <button type="button" class="alert-link" @click="goModels">模型管理</button>
           中指定。
         </NAlert>

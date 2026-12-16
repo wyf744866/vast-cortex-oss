@@ -3,11 +3,20 @@ import { apiErrorMessage } from '@/api/http'
 import { useAuthStore } from '@/stores/auth'
 import {
   importCorpusFile,
+  listChunkPresets,
   patchCorpus,
   searchRag,
 } from '@/api/rag'
 import CorpusDocumentsPanel from '@/components/CorpusDocumentsPanel.vue'
-import type { RagCorpusDetail, RagCorpusPatchBody, RagSearchHit, RagSearchResponse } from '@/types/admin'
+import { useSystemModels } from '@/composables/useSystemModels'
+import type { RagChunkPreset, RagCorpusDetail, RagCorpusPatchBody, RagSearchHit, RagSearchResponse } from '@/types/admin'
+import {
+  CHUNK_PRESET_GENERAL,
+  CHUNK_PRESET_REINDEX_HINT,
+  CHUNK_PRESET_SEMANTIC,
+  chunkPresetSelectOptions,
+} from '@/utils/chunkPresets'
+import { SYSTEM_EMBEDDING_ALIAS } from '@/utils/systemModelLabels'
 import { ragSearchScoreLabel, ragSearchScorePercent, ragSourceLabel, ragStatusLabel, ragStatusTagType, corpusOriginLabel, chunkPolicyLabel } from '@/utils/ragStatus'
 import type { FormInst, FormRules } from 'naive-ui'
 import {
@@ -17,6 +26,7 @@ import {
   NFormItem,
   NInput,
   NInputNumber,
+  NSelect,
   NSwitch,
   NTabPane,
   NTabs,
@@ -54,6 +64,9 @@ const documentsPanelRef = ref<InstanceType<typeof CorpusDocumentsPanel> | null>(
 
 const message = useMessage()
 const auth = useAuthStore()
+const systemModels = useSystemModels()
+const presets = ref<RagChunkPreset[]>([])
+let presetsLoaded = false
 const notification = useNotification()
 const dialog = useDialog()
 
@@ -85,6 +98,29 @@ const metaForm = reactive({
   displayName: '',
   description: '',
   enabled: true,
+  chunkPresetId: CHUNK_PRESET_GENERAL,
+})
+
+const semanticDisabled = computed(() => {
+  return systemModels.settled.value && !systemModels.aliasPresent(SYSTEM_EMBEDDING_ALIAS)
+})
+
+const presetOptions = computed(() => {
+  const options = chunkPresetSelectOptions(presets.value, semanticDisabled.value)
+  const current = metaForm.chunkPresetId
+  if (current !== '' && !options.some((option) => option.value === current)) {
+    options.unshift({ label: current, value: current })
+  }
+  return options
+})
+
+const selectedPreset = computed(() => {
+  for (const preset of presets.value) {
+    if (preset.id === metaForm.chunkPresetId) {
+      return preset
+    }
+  }
+  return null
 })
 
 const searchForm = reactive({
@@ -199,11 +235,18 @@ watch(
       metaForm.displayName = ''
       metaForm.description = ''
       metaForm.enabled = true
+      metaForm.chunkPresetId = CHUNK_PRESET_GENERAL
       return
     }
     metaForm.displayName = detail.displayName
     metaForm.description = detail.description ?? ''
     metaForm.enabled = detail.enabled
+    metaForm.chunkPresetId = detail.chunkPresetId != null && detail.chunkPresetId !== ''
+      ? detail.chunkPresetId
+      : CHUNK_PRESET_GENERAL
+    if (detail.origin === 'MANAGED') {
+      void loadChunkPresets()
+    }
     for (const key of Object.keys(filterValues)) {
       delete filterValues[key]
     }
@@ -216,6 +259,21 @@ watch(
   { immediate: true },
 )
 
+async function loadChunkPresets(): Promise<void> {
+  if (presetsLoaded) {
+    return
+  }
+  presetsLoaded = true
+  void systemModels.refresh()
+  try {
+    const rows = await listChunkPresets()
+    presets.value = rows ?? []
+  } catch (err) {
+    presetsLoaded = false
+    message.error(apiErrorMessage(err, '分块预设加载失败'))
+  }
+}
+
 async function onSaveMeta(): Promise<void> {
   if (props.detail == null || props.corpusKey === '') {
     return
@@ -225,6 +283,14 @@ async function onSaveMeta(): Promise<void> {
   } catch {
     return
   }
+  const previousPreset = props.detail.chunkPresetId != null && props.detail.chunkPresetId !== ''
+    ? props.detail.chunkPresetId
+    : CHUNK_PRESET_GENERAL
+  const presetChanged = isManaged.value && metaForm.chunkPresetId !== previousPreset
+  if (presetChanged && metaForm.chunkPresetId === CHUNK_PRESET_SEMANTIC && semanticDisabled.value) {
+    message.error('未绑定系统 Embedding，不能使用语义分块')
+    return
+  }
   metaSaving.value = true
   try {
     const body: RagCorpusPatchBody = {
@@ -232,8 +298,15 @@ async function onSaveMeta(): Promise<void> {
       description: metaForm.description,
       enabled: metaForm.enabled,
     }
+    if (isManaged.value) {
+      body.chunkPresetId = metaForm.chunkPresetId
+    }
     await patchCorpus(props.corpusKey, body)
-    message.success('已保存')
+    if (presetChanged) {
+      message.success(CHUNK_PRESET_REINDEX_HINT, { duration: 8000 })
+    } else {
+      message.success('已保存')
+    }
     emit('refresh')
   } catch (err) {
     message.error(apiErrorMessage(err, '保存失败'))
@@ -446,6 +519,17 @@ function onDelete(): void {
                   <NFormItem label="描述" path="description">
                     <NInput v-model:value="metaForm.description" type="textarea" :rows="3" placeholder="可选，便于识别用途" />
                   </NFormItem>
+                  <NFormItem v-if="isManaged" label="分块预设" path="chunkPresetId">
+                    <div class="preset-field">
+                      <NSelect
+                        v-model:value="metaForm.chunkPresetId"
+                        :options="presetOptions"
+                      />
+                      <p v-if="selectedPreset != null" class="preset-hint">{{ selectedPreset.description }}</p>
+                      <p v-if="semanticDisabled" class="preset-hint">语义分块需要先绑定系统 Embedding。</p>
+                      <p class="preset-hint">修改分块预设不会自动重切已入库文件，保存后请「入库待处理」或「全部重新入库」。</p>
+                    </div>
+                  </NFormItem>
                   <NFormItem label="启用">
                     <div class="switch-row">
                       <NSwitch v-model:value="metaForm.enabled" />
@@ -479,7 +563,7 @@ function onDelete(): void {
                     <dt>默认 topK</dt>
                     <dd>{{ detail.topK }}<span class="info-note">（创建后不可改）</span></dd>
                   </div>
-                  <div class="info-row">
+                  <div v-if="!isManaged" class="info-row">
                     <dt>切块策略</dt>
                     <dd>{{ chunkPolicyLabel(detail.chunkPolicyType) }}</dd>
                   </div>
@@ -921,6 +1005,15 @@ function onDelete(): void {
 }
 .switch-hint {
   margin: 0;
+}
+.preset-field {
+  width: 100%;
+}
+.preset-hint {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: #8b909a;
+  line-height: 1.4;
 }
 .field-hint {
   margin: 0;

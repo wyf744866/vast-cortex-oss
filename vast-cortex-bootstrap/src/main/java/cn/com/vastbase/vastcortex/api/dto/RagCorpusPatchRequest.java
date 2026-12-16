@@ -26,6 +26,10 @@ public class RagCorpusPatchRequest {
     @Schema(description = "切块策略 JSON 参数")
     private String chunkPolicyParams;
 
+    @Schema(description = "MANAGED 分块预设；BUNDLED 忽略。保存后须再次入库才生效",
+            allowableValues = {"general", "separator", "qa", "book", "laws", "semantic"})
+    private String chunkPresetId;
+
     @Schema(description = "是否启用")
     private Boolean enabled;
 
@@ -67,6 +71,14 @@ public class RagCorpusPatchRequest {
 
     public void setChunkPolicyParams(String chunkPolicyParams) {
         this.chunkPolicyParams = chunkPolicyParams;
+    }
+
+    public String getChunkPresetId() {
+        return chunkPresetId;
+    }
+
+    public void setChunkPresetId(String chunkPresetId) {
+        this.chunkPresetId = chunkPresetId;
     }
 
     public Boolean getEnabled() {

@@ -1,6 +1,7 @@
 package cn.com.vastbase.vastcortex.rag;
 
 import cn.com.vastbase.vastcortex.llm.gateway.embedding.EmbeddingGateway;
+import cn.com.vastbase.vastcortex.llm.gateway.ocr.OcrGateway;
 import cn.com.vastbase.vastcortex.llm.registry.ModelRegistry;
 import cn.com.vastbase.vastcortex.llm.service.ConfigRevisionService;
 import cn.com.vastbase.vastcortex.llm.service.LlmCryptoService;
@@ -81,6 +82,11 @@ class RagWiringSliceTest {
         @Bean
         EmbeddingGateway embeddingGateway() {
             return mock(EmbeddingGateway.class);
+        }
+
+        @Bean
+        OcrGateway ocrGateway() {
+            return mock(OcrGateway.class);
         }
 
         @Bean

@@ -4,7 +4,6 @@ import cn.com.vastbase.vastcortex.common.exception.VastCortexBadRequestException
 import cn.com.vastbase.vastcortex.common.utils.HttpUtils;
 import cn.com.vastbase.vastcortex.common.utils.JsonUtils;
 import cn.com.vastbase.vastcortex.llm.model.OcrStyle;
-import org.springframework.lang.NonNull;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -71,32 +70,37 @@ public final class OcrUpstreamSupport {
     }
 
     public static String buildOpenaiProbeJson(String model) {
+        return buildOpenaiImageJson(model, TINY_PNG_DATA_URL, PROBE_PROMPT, OPENAI_PROBE_MAX_TOKENS);
+    }
+
+    /**
+     * openai 多模态识别请求：一张 data URL 图加一段提示。
+     */
+    public static String buildOpenaiImageJson(String model, String imageDataUrl, String prompt, int maxTokens) {
         Map<String, Object> root = new LinkedHashMap<>();
         root.put("model", model == null ? "" : model);
         root.put("temperature", 0.0d);
-        root.put("max_tokens", OPENAI_PROBE_MAX_TOKENS);
-        List<Map<String, Object>> content = getContent();
-        Map<String, Object> message = new LinkedHashMap<>();
-        message.put("role", "user");
-        message.put("content", content);
-        root.put("messages", List.of(message));
+        root.put("max_tokens", maxTokens);
+        root.put("messages", List.of(userImageMessage(imageDataUrl, prompt)));
         return JsonUtils.toJson(root);
     }
 
-    @NonNull
-    private static List<Map<String, Object>> getContent() {
+    private static Map<String, Object> userImageMessage(String imageDataUrl, String prompt) {
         List<Map<String, Object>> content = new ArrayList<>();
         Map<String, Object> imagePart = new LinkedHashMap<>();
         imagePart.put("type", "image_url");
         Map<String, Object> imageUrl = new LinkedHashMap<>();
-        imageUrl.put("url", TINY_PNG_DATA_URL);
+        imageUrl.put("url", imageDataUrl == null ? "" : imageDataUrl);
         imagePart.put("image_url", imageUrl);
         content.add(imagePart);
         Map<String, Object> textPart = new LinkedHashMap<>();
         textPart.put("type", "text");
-        textPart.put("text", PROBE_PROMPT);
+        textPart.put("text", prompt == null ? "" : prompt);
         content.add(textPart);
-        return content;
+        Map<String, Object> message = new LinkedHashMap<>();
+        message.put("role", "user");
+        message.put("content", content);
+        return message;
     }
 
     public static MultipartPayload buildMultipart(String fieldName, byte[] fileBytes, String filename, String contentType) {
@@ -422,6 +426,54 @@ public final class OcrUpstreamSupport {
      * 内置探针图是 1×1 透明 PNG，上游常返回空字符串 content（无字可识别），
      * 不能按 chat 探针要求「非空白 content」，否则假失败。
      */
+    /**
+     * 取出 chat.completion 的 {@code choices[0].message.content}。
+     * 结构缺失返回 null；content 为空串则返回空串。
+     */
+    public static String chatCompletionContent(String body) {
+        Map<String, Object> root = JsonUtils.parseJsonObject(body);
+        Object choicesObj = root.get("choices");
+        if (!(choicesObj instanceof List<?> choices) || choices.isEmpty()) {
+            return null;
+        }
+        Object first = choices.get(0);
+        if (!(first instanceof Map<?, ?> choice)) {
+            return null;
+        }
+        Object messageObj = choice.get("message");
+        if (!(messageObj instanceof Map<?, ?> message)) {
+            return null;
+        }
+        return contentText(message.get("content"));
+    }
+
+    private static String contentText(Object content) {
+        if (content == null) {
+            return null;
+        }
+        if (content instanceof String text) {
+            return text;
+        }
+        if (content instanceof List<?> parts) {
+            StringBuilder sb = new StringBuilder();
+            for (Object part : parts) {
+                if (!(part instanceof Map<?, ?> map)) {
+                    continue;
+                }
+                Object text = map.get("text");
+                if (text == null) {
+                    continue;
+                }
+                if (!sb.isEmpty()) {
+                    sb.append('\n');
+                }
+                sb.append(text);
+            }
+            return sb.toString();
+        }
+        return content.toString();
+    }
+
     public static boolean openaiProbeBodyOk(String body) {
         Map<String, Object> root = JsonUtils.parseJsonObject(body);
         if (root.isEmpty()) {

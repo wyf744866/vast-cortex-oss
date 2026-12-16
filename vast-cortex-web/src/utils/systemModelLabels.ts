@@ -2,6 +2,7 @@ import type { SystemModelAssignment } from '@/api/systemModels'
 
 export const SYSTEM_CHAT_ALIAS = 'default'
 export const SYSTEM_EMBEDDING_ALIAS = 'embedding'
+export const SYSTEM_OCR_ALIAS = 'ocr'
 
 export function systemRoleTitle(row: SystemModelAssignment): string {
   if (row.kind === 'embedding') {

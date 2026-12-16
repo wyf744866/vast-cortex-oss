@@ -7,10 +7,11 @@ import cn.com.vastbase.vastcortex.llm.model.EmbeddingRuntime;
 import cn.com.vastbase.vastcortex.rag.config.RagProperties;
 import cn.com.vastbase.vastcortex.rag.corpus.constant.CorpusDocumentConstants;
 import cn.com.vastbase.vastcortex.rag.corpus.entity.CorpusDocumentRecord;
-import cn.com.vastbase.vastcortex.rag.corpus.ingest.TokenTextChunker;
+import cn.com.vastbase.vastcortex.rag.corpus.ingest.preset.ChunkPresetDispatcher;
 import cn.com.vastbase.vastcortex.rag.corpus.model.CorpusDefinition;
 import cn.com.vastbase.vastcortex.rag.corpus.model.CorpusDocumentStatus;
 import cn.com.vastbase.vastcortex.rag.corpus.model.CorpusKey;
+import cn.com.vastbase.vastcortex.rag.corpus.service.CorpusDefinitionService;
 import cn.com.vastbase.vastcortex.rag.corpus.service.CorpusDocumentLedgerService;
 import cn.com.vastbase.vastcortex.rag.corpus.service.CorpusDocumentParseService;
 import cn.com.vastbase.vastcortex.rag.corpus.service.ManagedCorpusProvisioner;
@@ -61,7 +62,8 @@ public class ManagedCorpusIndexer {
     private final VectorIndexMetaService metaService;
     private final VectorIndexStateHolder stateHolder;
     private final VectorIngestSupport ingestSupport;
-    private final TokenTextChunker chunker;
+    private final ChunkPresetDispatcher chunkPresetDispatcher;
+    private final CorpusDefinitionService definitionService;
     private final CorpusDocumentLedgerService ledgerService;
     private final CorpusDocumentParseService parseService;
     private final ManagedCorpusProvisioner provisioner;
@@ -78,7 +80,8 @@ public class ManagedCorpusIndexer {
             VectorIndexMetaService metaService,
             VectorIndexStateHolder stateHolder,
             VectorIngestSupport ingestSupport,
-            TokenTextChunker chunker,
+            ChunkPresetDispatcher chunkPresetDispatcher,
+            CorpusDefinitionService definitionService,
             CorpusDocumentLedgerService ledgerService,
             CorpusDocumentParseService parseService,
             ManagedCorpusProvisioner provisioner) {
@@ -90,7 +93,8 @@ public class ManagedCorpusIndexer {
         this.metaService = metaService;
         this.stateHolder = stateHolder;
         this.ingestSupport = ingestSupport;
-        this.chunker = chunker;
+        this.chunkPresetDispatcher = chunkPresetDispatcher;
+        this.definitionService = definitionService;
         this.ledgerService = ledgerService;
         this.parseService = parseService;
         this.provisioner = provisioner;
@@ -332,7 +336,13 @@ public class ManagedCorpusIndexer {
             metadata.put(CorpusDocumentConstants.FILE_ID_META, CorpusDocumentConstants.fileIdOf(row.getId()));
             metadata.put(CorpusDocumentConstants.REBUILD_ID_META, generation);
             List<Document> source = List.of(new Document(text.trim(), metadata));
-            List<Document> chunks = chunker.chunk(source);
+            Optional<CorpusDefinition> definition = definitionService.findByKey(key);
+            if (definition.isEmpty()) {
+                cleanupGeneration(key, row.getId(), generation);
+                failIndexing(row, "语料定义不存在");
+                return;
+            }
+            List<Document> chunks = chunkPresetDispatcher.chunk(definition.get().chunkPolicy(), source);
             if (chunks.isEmpty()) {
                 failIndexing(row, "切块结果为空");
                 cleanupGeneration(key, row.getId(), generation);

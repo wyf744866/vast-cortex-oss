@@ -692,7 +692,7 @@
         </div>
         <div class="card">
           <h3>知识联调</h3>
-          <p>远程知识登记或外置语料索引，供编排智能体挂载联调</p>
+          <p>自建场景库、远程知识登记或外置语料索引，供编排智能体挂载联调</p>
         </div>
         <div class="card">
           <h3>编排接入</h3>
@@ -756,11 +756,11 @@
       <article class="feature">
         <div class="feature-copy">
           <div class="sec-kicker">知识库</div>
-          <h3>远程知识库登记 + 可选外置语料</h3>
-          <p>开源版不附带产品手册语料。可登记远程知识库（如 RAGFlow），或配置外置语料目录做本进程向量索引，供编排智能体挂载联调。</p>
+          <h3>自建场景库 + 远程登记 + 可选外置语料</h3>
+          <p>开源版不附带产品手册语料。可新建自建场景库（导入 → 解析 → 分块预设入库，扫描 PDF / 图片可选系统 OCR）；也可登记远程知识库或配置外置语料目录。</p>
           <ul>
-            <li>远程知识：登记连接后由业务侧直连检索</li>
-            <li>外置语料：配置 knowledge-path，绑定 Embedding 后重建索引</li>
+            <li>自建库：六套分块预设；未绑 OCR 时文本格式与有字 PDF 仍可解析</li>
+            <li>远程 / 外置：登记 RAGFlow，或配置 knowledge-path 后绑定 Embedding</li>
           </ul>
         </div>
         <div class="feature-media shot">
@@ -906,7 +906,7 @@
       </ol>
 
       <div class="pillars">
-        <div class="pillar"><strong>知识</strong><span>远程知识库登记 · 可选外置语料索引</span></div>
+        <div class="pillar"><strong>知识</strong><span>自建场景库 · 远程登记 · 外置语料</span></div>
         <div class="pillar"><strong>Agents</strong><span>自建编排 · API 接入</span></div>
         <div class="pillar"><strong>执行</strong><span>对话网关 · AG-UI / Protocol</span></div>
         <div class="pillar"><strong>治理</strong><span>控制台 · API Key · 私有化交付</span></div>
@@ -972,7 +972,7 @@
       </div>
 
       <div class="goal" style="margin-top:24px;">
-        上手路径：构建或安装 → 登录控制台 → 登记模型 → 登记知识源 → 签发 Key → 联调网关 / 编排协议
+        上手路径：构建或安装 → 登录控制台 → 登记模型（知识库绑 Embedding，扫描件可绑 OCR）→ 自建库导入/解析/入库或登记远程 → 签发 Key → 联调
       </div>
     </div>
   </section>
@@ -1004,7 +1004,7 @@
   <section class="block alt" id="roadmap">
     <div class="wrap">
       <div class="sec-kicker">后续规划</div>
-      <h2 class="sec-title">下一步重点：知识库全链路</h2>
+      <h2 class="sec-title">下一步重点：检索 API</h2>
       <p class="sec-desc">开源主线意向如下，具体节奏以仓库 Issue / Release 为准：</p>
       <div class="roadmap">
         <div class="rm done">
@@ -1022,10 +1022,15 @@
           <h3>身份与交付</h3>
           <p>三角色 JWT · 源码构建与可选打包</p>
         </div>
+        <div class="rm done">
+          <div class="phase">DONE</div>
+          <h3>知识库主路径</h3>
+          <p>自建上传 / 解析 / 分块预设 / 可选 OCR / 入库</p>
+        </div>
         <div class="rm focus">
           <div class="phase">下一步</div>
-          <h3>知识库全链路</h3>
-          <p>自建上传、解析分块、向量索引与检索 API</p>
+          <h3>检索 API</h3>
+          <p>业务身份检索；其后 Skill 加深与沙盒</p>
         </div>
         <div class="rm">
           <div class="phase">其后</div>

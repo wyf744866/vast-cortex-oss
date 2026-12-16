@@ -1,6 +1,9 @@
 package cn.com.vastbase.vastcortex.rag.corpus.ingest.parser;
 
+import cn.com.vastbase.vastcortex.llm.gateway.ocr.OcrGateway;
+import cn.com.vastbase.vastcortex.rag.corpus.model.ChunkPolicyType;
 import cn.com.vastbase.vastcortex.rag.corpus.store.CorpusFileRef;
+import cn.com.vastbase.vastcortex.rag.corpus.store.CorpusFileStore;
 import cn.com.vastbase.vastcortex.rag.corpus.store.CorpusFileStoreConstants;
 import org.apache.poi.xwpf.usermodel.XWPFDocument;
 import org.apache.poi.xwpf.usermodel.XWPFParagraph;
@@ -19,6 +22,7 @@ import java.util.Set;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
 
 class DocumentParserFormatsTest {
 
@@ -27,15 +31,19 @@ class DocumentParserFormatsTest {
 
     @Test
     void registryCoversGenericTokenWhitelist() {
+        OcrGateway ocrGateway = mock(OcrGateway.class);
         DocumentParserRegistry registry = new DocumentParserRegistry(List.of(
                 new MdDocumentParser(),
                 new TxtDocumentParser(),
-                new PdfDocumentParser(),
+                new PdfDocumentParser(ocrGateway),
                 new HtmlDocumentParser(),
                 new CsvDocumentParser(),
-                new DocxDocumentParser()));
+                new DocxDocumentParser(),
+                new ImageDocumentParser(ocrGateway)));
         Set<String> fromRegistry = new HashSet<>(registry.supportedExtensions());
         assertEquals(CorpusFileStoreConstants.GENERIC_TOKEN_EXTENSIONS, fromRegistry);
+        assertTrue(CorpusFileStore.isAllowedExtension("png", ChunkPolicyType.GENERIC_TOKEN));
+        assertTrue(CorpusFileStore.isAllowedExtension("webp", ChunkPolicyType.GENERIC_TOKEN));
     }
 
     @Test

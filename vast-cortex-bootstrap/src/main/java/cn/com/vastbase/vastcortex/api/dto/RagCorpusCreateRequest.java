@@ -32,6 +32,11 @@ public class RagCorpusCreateRequest {
     @Schema(description = "切块策略 JSON 参数")
     private String chunkPolicyParams;
 
+    @Schema(description = "MANAGED 分块预设，省略时为 general",
+            allowableValues = {"general", "separator", "qa", "book", "laws", "semantic"},
+            example = "general")
+    private String chunkPresetId;
+
     @Schema(description = "默认检索 topK", example = "5")
     private int topK;
 
@@ -81,6 +86,14 @@ public class RagCorpusCreateRequest {
 
     public void setChunkPolicyParams(String chunkPolicyParams) {
         this.chunkPolicyParams = chunkPolicyParams;
+    }
+
+    public String getChunkPresetId() {
+        return chunkPresetId;
+    }
+
+    public void setChunkPresetId(String chunkPresetId) {
+        this.chunkPresetId = chunkPresetId;
     }
 
     public int getTopK() {

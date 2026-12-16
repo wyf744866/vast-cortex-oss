@@ -11,7 +11,8 @@ public final class CorpusFileStoreConstants {
      * GENERIC_TOKEN（MANAGED）允许的扩展名；须与 {@code DocumentParser} 注册表一致。
      */
     public static final Set<String> GENERIC_TOKEN_EXTENSIONS = Set.of(
-            "pdf", "md", "markdown", "txt", "html", "htm", "csv", "docx");
+            "pdf", "md", "markdown", "txt", "html", "htm", "csv", "docx",
+            "jpg", "jpeg", "png", "webp");
 
     /** 单文件导入大小上限（字节）。 */
     public static final long IMPORT_MAX_FILE_SIZE_BYTES = 50L * 1024 * 1024;

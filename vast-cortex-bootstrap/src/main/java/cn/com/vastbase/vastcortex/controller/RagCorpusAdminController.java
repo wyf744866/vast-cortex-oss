@@ -103,7 +103,8 @@ public class RagCorpusAdminController {
                 request.getFilterKeys(),
                 policy,
                 request.getTopK(),
-                currentUser.getId()));
+                currentUser.getId(),
+                request.getChunkPresetId()));
     }
 
     @Operation(summary = "更新场景知识库",
@@ -128,7 +129,8 @@ public class RagCorpusAdminController {
                 request.getDescription(),
                 request.getFilterKeys(),
                 policy,
-                request.getEnabled()));
+                request.getEnabled(),
+                request.getChunkPresetId()));
     }
 
     @Operation(summary = "删除 MANAGED 场景知识库", description = "BUNDLED 库不可删除。")
