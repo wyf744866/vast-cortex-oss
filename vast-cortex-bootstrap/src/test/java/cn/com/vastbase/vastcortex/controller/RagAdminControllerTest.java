@@ -69,6 +69,16 @@ class RagAdminControllerTest {
     }
 
     @Test
+    void searchRejectsApiKey() throws Exception {
+        AuthTestFixtures.stubApiKey(apiKeyService);
+        mockMvc.perform(post("/api/v1/admin/rag/search")
+                        .header("Authorization", "Bearer " + AuthTestFixtures.VALID_API_KEY)
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("{\"corpus\":\"rule\",\"query\":\"hello\"}"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void legacyRebuildEndpointRemoved() throws Exception {
         mockMvc.perform(post("/api/v1/admin/rag/rebuild")
                         .header("Authorization", "Bearer " + TOKEN))

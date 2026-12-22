@@ -244,6 +244,15 @@ function copyUsagePlainKey(): void {
   copyField('API Key', usagePlainKey.value)
 }
 
+const PUBLIC_RAG_ENDPOINTS = [
+  'GET /api/v1/public/rag/corpora',
+  'POST /api/v1/public/rag/search',
+] as const
+
+function copyPublicRagEndpoints(): void {
+  copyField('检索 API 端点', PUBLIC_RAG_ENDPOINTS.join('\n'))
+}
+
 onMounted(async () => {
   await load()
   // 从项目矩阵跳转而来：自动打开对应 Key 的详情
@@ -260,7 +269,7 @@ onMounted(async () => {
 <template>
   <DashboardPage
     title="API Keys"
-    description="为接入项目签发访问凭证，用于拉取配置与调用模型网关。"
+    description="为接入项目签发访问凭证，用于拉取配置、调用模型网关及检索内置知识库。"
   >
     <template #actions>
       <NButton type="primary" @click="openCreate">
@@ -355,6 +364,23 @@ onMounted(async () => {
               复制
             </NButton>
           </NInputGroup>
+        </section>
+
+        <section class="usage-field">
+          <div class="usage-field-head">
+            <span class="usage-label">内置知识库检索 API</span>
+            <NText depth="3" class="usage-hint">
+              请求头带 <code>Authorization: Bearer &lt;API Key&gt;</code>；仅开放已启用的自定义场景库（MANAGED），不含内置 rule / manual，控制台登录 JWT 不可用
+            </NText>
+          </div>
+          <div class="resources-block">
+            <div v-for="endpoint in PUBLIC_RAG_ENDPOINTS" :key="endpoint" class="resources-row">
+              <span class="resources-value endpoint-line">{{ endpoint }}</span>
+            </div>
+          </div>
+          <div>
+            <NButton size="small" @click.stop="copyPublicRagEndpoints">复制端点</NButton>
+          </div>
         </section>
 
         <section v-if="usageResources != null || !usageLoading" class="usage-field">
@@ -474,6 +500,13 @@ onMounted(async () => {
   min-width: 0;
   color: var(--vc-text-strong);
   word-break: break-all;
+}
+.endpoint-line {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+}
+.usage-hint code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 .model-list {
   display: flex;

@@ -7,6 +7,7 @@ import cn.com.vastbase.vastcortex.llm.service.ConfigRevisionService;
 import cn.com.vastbase.vastcortex.llm.service.LlmCryptoService;
 import cn.com.vastbase.vastcortex.rag.api.KnowledgeRetrieve;
 import cn.com.vastbase.vastcortex.rag.corpus.bundled.BundledCorpusKeys;
+import cn.com.vastbase.vastcortex.rag.publicapi.service.PublicRagSearchService;
 import cn.com.vastbase.vastcortex.rag.retrieval.HybridKnowledgeRetrieve;
 import cn.com.vastbase.vastcortex.rag.vector.ingest.VectorIndexIngestor;
 import com.baomidou.mybatisplus.core.config.GlobalConfig;
@@ -130,11 +131,15 @@ class RagWiringSliceTest {
     @Autowired
     private KnowledgeRetrieve knowledgeRetrieve;
 
+    @Autowired
+    private PublicRagSearchService publicRagSearchService;
+
     @Test
     void ragSliceBootsWithoutBundledCorpora() {
         assertFalse(ingestor.registeredCorpora().contains(BundledCorpusKeys.RULE));
         assertFalse(ingestor.registeredCorpora().contains(BundledCorpusKeys.MANUAL));
         // 编排与对外契约也被装配出来
         assertTrue(knowledgeRetrieve instanceof HybridKnowledgeRetrieve);
+        assertTrue(publicRagSearchService != null);
     }
 }

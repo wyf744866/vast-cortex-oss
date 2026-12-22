@@ -275,13 +275,34 @@ http://<服务器IP>:18085/console/
 
 未配置或省略 `knowledges` 视为未选知识。需要检索时在本分段勾选后保存即可。
 
+### 5.4 业务 Key 检索本进程语料
+
+业务系统用 API Key（`Authorization: Bearer vc_…`）调用 VastCortex 自有契约，检索已启用的本进程语料库。不走 RAGFlow 协议，也不进入 `GET /api/v1/runtime`。控制台 JWT 不能调用这些接口。不要求 `X-End-User-Id`。任一有效业务 Key 看到同一份目录。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/v1/public/rag/corpora` | 列出可检索语料摘要。响应为 JSON 数组；无符合条件的库时返回 `[]` |
+| POST | `/api/v1/public/rag/search` | 对单个语料检索。请求字段：`corpus`、`query`、可选 `filters`、可选 `topK` |
+
+列表每项含 `key`、`displayName`、`description`、`filterKeys`、`topK`、`available`。不含已禁用库。
+
+检索成功响应含 `hitCount`、`source`、`content`、`hits[]`、`corpusAvailable`。库已启用但向量未就绪时仍返回 200，`corpusAvailable=false`，命中为空。
+
+| 条件 | HTTP | `error` |
+|---|---|---|
+| 无 Key、无效 Key、控制台 JWT | 401 | `api_key_unauthorized` |
+| `corpus` 缺失 / 空白 / 非法格式；`query` 空白；`filters` 含未声明的键；`topK<0` 或 `topK>50` | 400 | `bad_request` |
+| 语料不存在或已禁用 | 404 | `not_found` |
+
+`topK` 省略或为 `0` 时用语料默认条数；若默认值大于 50，生效条数截断为 50。
+
 ---
 
 ## 6. API Keys 配置
 
 路径：`控制台 → 配置 → API Keys`（`/console/api-keys`）
 
-API Key 按项目签发。业务方用它拉取该项目的模型与资源配置，并调用模型网关 / 编排协议。控制台自身走登录态，不用这把 Key。
+API Key 按项目签发。业务方用它拉取该项目的模型与资源配置，并调用模型网关 / 编排协议，以及检索已启用的本进程语料库（见第 5.4 节）。控制台自身走登录态，不用这把 Key。
 
 ![截图：API Keys 列表页](images/manual/07-apikeys-list.png)
 
