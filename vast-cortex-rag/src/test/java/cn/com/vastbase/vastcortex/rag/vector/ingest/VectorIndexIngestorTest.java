@@ -25,12 +25,16 @@ import org.springframework.context.ApplicationEventPublisher;
 
 import javax.sql.DataSource;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.Optional;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -111,14 +115,29 @@ class VectorIndexIngestorTest {
     }
 
     @Test
-    void requestRebuildWhileBuildingThrowsConflict() {
+    void requestRebuildWhileBuildingThrowsConflict() throws Exception {
         when(corpusRegistry.find(BundledCorpusKeys.MANUAL)).thenReturn(Optional.of(
                 bundled(BundledCorpusKeys.MANUAL, "manual", ChunkPolicyType.MANUAL_PDF_STRUCTURE)));
-        VectorIndexIngestor ingestor = newIngestor(Optional.of(mock(EmbeddingRuntime.class)));
-        ingestor.syncLifecyclesFromRegistry();
-        ingestor.requestRebuild(BundledCorpusKeys.MANUAL, false);
-        assertThrows(VastCortexConflictException.class,
-                () -> ingestor.requestRebuild(BundledCorpusKeys.MANUAL, false));
+        // 卡住后台 ingest，确保第二次请求到达时首次重建仍处于 building，消除竞态
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        CorpusIngestPipeline pipeline = mock(CorpusIngestPipeline.class);
+        doAnswer(invocation -> {
+            started.countDown();
+            release.await(5, TimeUnit.SECONDS);
+            return List.of();
+        }).when(pipeline).ingest(any(), any());
+        VectorIndexIngestor ingestor = newIngestor(Optional.of(mock(EmbeddingRuntime.class)), pipeline);
+        try {
+            ingestor.syncLifecyclesFromRegistry();
+            ingestor.requestRebuild(BundledCorpusKeys.MANUAL, false);
+            assertTrue(started.await(5, TimeUnit.SECONDS), "background rebuild should be running");
+            assertThrows(VastCortexConflictException.class,
+                    () -> ingestor.requestRebuild(BundledCorpusKeys.MANUAL, false));
+        } finally {
+            release.countDown();
+            ingestor.removeCorpusLifecycle(BundledCorpusKeys.MANUAL);
+        }
     }
 
     private VectorIndexIngestor newIngestor() {
@@ -126,6 +145,11 @@ class VectorIndexIngestorTest {
     }
 
     private VectorIndexIngestor newIngestor(Optional<EmbeddingRuntime> embeddingRuntime) {
+        return newIngestor(embeddingRuntime, mock(CorpusIngestPipeline.class));
+    }
+
+    private VectorIndexIngestor newIngestor(
+            Optional<EmbeddingRuntime> embeddingRuntime, CorpusIngestPipeline pipeline) {
         VectorStoreJdbcHelper jdbcHelper = mock(VectorStoreJdbcHelper.class);
         when(jdbcHelper.dataSource()).thenReturn(mock(DataSource.class));
         EmbeddingGateway embeddingGateway = mock(EmbeddingGateway.class);
@@ -135,7 +159,7 @@ class VectorIndexIngestorTest {
                 props,
                 new RuleExactIndex(),
                 corpusRegistry,
-                mock(CorpusIngestPipeline.class),
+                pipeline,
                 embeddingGateway,
                 jdbcHelper,
                 mock(VectorStoreFactory.class),
