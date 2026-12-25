@@ -4,6 +4,7 @@ import {
   listEnabledAgentDefinitions,
   type AgentDefinitionItem,
 } from '@/api/agentDefinitions'
+import { isDockerSandboxMode } from '@/utils/agentSandboxConfig'
 import {
   findMostRecentSession,
   formatSessionTime,
@@ -288,6 +289,19 @@ const modelSelectorHint = computed(() => {
     return MODEL_CATALOG_EMPTY_HINT
   }
   return ''
+})
+
+const selectedAgentDockerSandbox = computed(() => {
+  const id = selectedAgentId.value
+  if (!hasAgentId(id)) {
+    return false
+  }
+  for (const a of orchestratedAgents.value) {
+    if (a.agentId === id) {
+      return isDockerSandboxMode(a.sandboxMode ?? a.config?.sandbox?.mode)
+    }
+  }
+  return false
 })
 
 const selectedAgentGuide = computed(() => {
@@ -2401,6 +2415,10 @@ onUnmounted(() => {
           <span class="crumb">Agents</span>
           <span class="crumb-sep">/</span>
           <span class="crumb-current">{{ showEmptyHome ? '新建会话' : activeTitle }}</span>
+          <span
+            v-if="selectedAgentDockerSandbox"
+            class="vc-badge vc-badge-info"
+          >Docker 沙盒</span>
         </div>
         <button type="button" class="link-admin" @click="goAdmin">后台管理</button>
       </header>

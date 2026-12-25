@@ -6,6 +6,7 @@ import {
   updateAgentDefinition,
   type AgentDefinitionItem,
 } from '@/api/agentDefinitions'
+import { isDockerSandboxMode } from '@/utils/agentSandboxConfig'
 import { ApiError } from '@/api/http'
 import AgentApiDocsDrawer from '@/components/AgentApiDocsDrawer.vue'
 import AgentDefinitionFormModal from '@/components/AgentDefinitionFormModal.vue'
@@ -293,6 +294,10 @@ onMounted(() => {
               <div class="agent-card-title-line">
                 <div class="agent-card-title-cluster">
                   <div class="agent-card-title">{{ agent.name }}</div>
+                  <span
+                    v-if="isDockerSandboxMode(agent.config?.sandbox?.mode ?? agent.sandboxMode)"
+                    class="vc-badge vc-badge-info"
+                  >Docker 沙盒</span>
                   <button
                     type="button"
                     class="agent-card-api-docs"

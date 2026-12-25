@@ -10,6 +10,7 @@ import cn.com.vastbase.vastcortex.agent.definition.runtime.AgentRuntimeRegistry;
 import cn.com.vastbase.vastcortex.agent.definition.service.AgentDefinitionService;
 import cn.com.vastbase.vastcortex.agent.definition.service.AgentKnowledgeValidator;
 import cn.com.vastbase.vastcortex.agent.mcp.AgentMcpBinder;
+import cn.com.vastbase.vastcortex.agent.sandbox.support.AgentSandboxWriteValidator;
 import cn.com.vastbase.vastcortex.agent.skill.catalog.OverlaySkillCatalog;
 import cn.com.vastbase.vastcortex.common.exception.VastCortexBadRequestException;
 import cn.com.vastbase.vastcortex.common.exception.VastCortexConflictException;
@@ -107,6 +108,7 @@ public class AgentDefinitionServiceImpl implements AgentDefinitionService {
     @Transactional
     public AgentDefinitionView create(AgentDefinitionSpec spec, String actorUserId) {
         AgentDefinitionSpec normalized = spec.forCreate();
+        AgentSandboxWriteValidator.validate(normalized.config(), agentProperties.getSandbox());
         validateConfigReferences(normalized.config());
         Instant now = Instant.now();
         AgentDefinition row = new AgentDefinition();
@@ -151,6 +153,7 @@ public class AgentDefinitionServiceImpl implements AgentDefinitionService {
         AgentDefinitionConfig nextConfig;
         if (normalized.config() != null) {
             nextConfig = normalized.config();
+            AgentSandboxWriteValidator.validate(nextConfig, agentProperties.getSandbox());
         } else {
             nextConfig = storedConfig(row);
         }

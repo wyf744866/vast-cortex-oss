@@ -353,3 +353,13 @@ API Key 按项目签发。业务方用它拉取该项目的模型与资源配置
 
 全部通过后，控制台初始化配置完成。
 
+---
+
+## 8. Agent Docker 沙盒（可选）
+
+编排 Agent 的文件与命令默认仍走本地目录。需要隔离时再启用 Docker 沙盒。
+
+构建机执行 `docker build -t vastcortex-agent-sandbox:3.13 docker/sandbox` 与 `./docker/sandbox/save-image.sh`；目标机执行 `./docker/sandbox/load-image.sh`。运行时只使用本机已 load 的镜像，不会在线拉取。
+
+站点配置前缀为 `vast-cortex.agent.sandbox.*`，默认关闭。探活接口为 `GET /api/v1/admin/agent/sandbox/status`。配置非法返回 400，Docker 不可达或镜像缺失返回 503（`sandbox_unavailable`），不会静默改回本地目录。
+

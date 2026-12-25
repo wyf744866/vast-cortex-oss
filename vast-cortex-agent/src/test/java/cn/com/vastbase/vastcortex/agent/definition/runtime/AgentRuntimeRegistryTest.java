@@ -1,7 +1,11 @@
 package cn.com.vastbase.vastcortex.agent.definition.runtime;
 
 import cn.com.vastbase.vastcortex.agent.assembly.BuiltinToolCatalog;
+import cn.com.vastbase.vastcortex.agent.config.AgentProperties;
 import cn.com.vastbase.vastcortex.agent.config.HarnessSharedRuntime;
+import cn.com.vastbase.vastcortex.agent.sandbox.runtime.AgentSandboxFilesystemFactory;
+import cn.com.vastbase.vastcortex.agent.sandbox.probe.FakeDockerSandboxProbe;
+import cn.com.vastbase.vastcortex.common.exception.VastCortexSandboxUnavailableException;
 import cn.com.vastbase.vastcortex.agent.definition.AgentDefinitionConstants;
 import cn.com.vastbase.vastcortex.agent.definition.entity.AgentDefinition;
 import cn.com.vastbase.vastcortex.agent.definition.mapper.AgentDefinitionMapper;
@@ -79,6 +83,76 @@ class AgentRuntimeRegistryTest {
                 eq(AgentHarnessSpec.from(null)),
                 eq(AgentRuntimeSurface.CONSOLE));
         assertTrue(registry.isCached("ops-assistant"));
+    }
+
+    @Test
+    void sandboxModeChangeDoesNotReuseOldShell() {
+        when(mapper.selectById("ops-assistant")).thenReturn(definition("ops-assistant", null));
+        AgentHarnessSpec local = AgentHarnessSpec.of(
+                BuiltinToolCatalog.readOnlyDefaults(),
+                false,
+                AgentRuntimeConfig.defaults());
+        AgentHarnessSpec docker = AgentHarnessSpec.of(
+                BuiltinToolCatalog.readOnlyDefaults(),
+                false,
+                AgentRuntimeConfig.defaults(),
+                "DOCKER",
+                "vastcortex-agent-sandbox:3.13",
+                "USER");
+
+        HarnessAgent first = registry.get("ops-assistant", AgentRuntimeSurface.CONSOLE, local);
+        HarnessAgent second = registry.get("ops-assistant", AgentRuntimeSurface.CONSOLE, docker);
+
+        assertNotSame(first, second);
+        assertEquals(2, registry.cachedShellCount("ops-assistant", AgentRuntimeSurface.CONSOLE));
+        assertTrue(registry.isCached("ops-assistant", AgentRuntimeSurface.CONSOLE, local));
+        assertTrue(registry.isCached("ops-assistant", AgentRuntimeSurface.CONSOLE, docker));
+    }
+
+    @Test
+    void cachedDockerShellRechecksLocalImageOnNextGet() {
+        when(mapper.selectById("ops-assistant")).thenReturn(definition("ops-assistant", null));
+        AgentProperties properties = enabledSandboxProperties();
+        FakeDockerSandboxProbe probe = new FakeDockerSandboxProbe()
+                .reachable(true)
+                .withImage("vastcortex-agent-sandbox:3.13");
+        AgentRuntimeRegistry dockerRegistry = new AgentRuntimeRegistry(
+                sharedRuntime,
+                mapper,
+                properties,
+                new AgentSandboxFilesystemFactory(properties, probe));
+        AgentHarnessSpec docker = dockerSpec();
+
+        dockerRegistry.get("ops-assistant", AgentRuntimeSurface.CONSOLE, docker);
+        probe.withoutImage("vastcortex-agent-sandbox:3.13");
+
+        VastCortexSandboxUnavailableException thrown = assertThrows(
+                VastCortexSandboxUnavailableException.class,
+                () -> dockerRegistry.get("ops-assistant", AgentRuntimeSurface.CONSOLE, docker));
+        assertTrue(thrown.getMessage().contains("not loaded locally"));
+        assertTrue(dockerRegistry.isCached("ops-assistant", AgentRuntimeSurface.CONSOLE, docker));
+    }
+
+    @Test
+    void cachedDockerShellRechecksDaemonOnNextGet() {
+        when(mapper.selectById("ops-assistant")).thenReturn(definition("ops-assistant", null));
+        AgentProperties properties = enabledSandboxProperties();
+        FakeDockerSandboxProbe probe = new FakeDockerSandboxProbe()
+                .reachable(true)
+                .withImage("vastcortex-agent-sandbox:3.13");
+        AgentRuntimeRegistry dockerRegistry = new AgentRuntimeRegistry(
+                sharedRuntime,
+                mapper,
+                properties,
+                new AgentSandboxFilesystemFactory(properties, probe));
+        AgentHarnessSpec docker = dockerSpec();
+
+        dockerRegistry.get("ops-assistant", AgentRuntimeSurface.CONSOLE, docker);
+        probe.reachable(false);
+
+        assertThrows(
+                VastCortexSandboxUnavailableException.class,
+                () -> dockerRegistry.get("ops-assistant", AgentRuntimeSurface.CONSOLE, docker));
     }
 
     @Test
@@ -296,5 +370,21 @@ class AgentRuntimeRegistryTest {
         row.setId(id);
         row.setConfigJson(config);
         return row;
+    }
+
+    private static AgentProperties enabledSandboxProperties() {
+        AgentProperties properties = new AgentProperties();
+        properties.getSandbox().setEnabled(true);
+        return properties;
+    }
+
+    private static AgentHarnessSpec dockerSpec() {
+        return AgentHarnessSpec.of(
+                BuiltinToolCatalog.readOnlyDefaults(),
+                true,
+                AgentRuntimeConfig.defaults(),
+                "DOCKER",
+                "vastcortex-agent-sandbox:3.13",
+                "SESSION");
     }
 }

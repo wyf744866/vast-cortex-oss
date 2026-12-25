@@ -16,6 +16,7 @@ import { listSkills } from '@/api/skills'
 import AgentApiDocsDrawer from '@/components/AgentApiDocsDrawer.vue'
 import AgentKnowledgeSection from '@/components/AgentKnowledgeSection.vue'
 import AgentOtherConfigSection from '@/components/AgentOtherConfigSection.vue'
+import AgentSandboxSection from '@/components/AgentSandboxSection.vue'
 import { useAgentKnowledgeEditor } from '@/composables/useAgentKnowledgeEditor'
 import DashboardPage from '@/components/DashboardPage.vue'
 import DashboardPanel from '@/components/DashboardPanel.vue'
@@ -26,6 +27,12 @@ import {
   defaultRuntimeForm,
   normalizeRuntimeRead,
 } from '@/utils/agentRuntimeConfig'
+import {
+  buildSandboxWrite,
+  defaultSandboxForm,
+  normalizeSandboxRead,
+  type AgentSandboxForm,
+} from '@/utils/agentSandboxConfig'
 import {
   NButton,
   NForm,
@@ -91,6 +98,8 @@ const formMcpNames = ref<string[]>([])
 const formShell = ref(false)
 const formBuiltinNames = ref<string[]>(defaultBuiltinSelection())
 const formRuntime = ref(defaultRuntimeForm())
+const formSandbox = ref<AgentSandboxForm>(defaultSandboxForm())
+const sandboxSection = ref<{ validateBeforeSave: () => string | null } | null>(null)
 
 const PAGE_DESC_EMPTY = '暂无描述'
 const EDIT_SUBTITLE = '编辑智能体'
@@ -213,6 +222,7 @@ function buildConfig(): AgentDefinitionConfig {
     shell: formShell.value,
     knowledges: knowledgeEditor.buildKnowledges(),
     runtime: buildRuntimeWrite(formRuntime.value),
+    sandbox: buildSandboxWrite(formSandbox.value),
   }
   return config
 }
@@ -220,6 +230,7 @@ function buildConfig(): AgentDefinitionConfig {
 function applyConfigToForm(config: AgentDefinitionConfig | undefined): void {
   knowledgeEditor.applyKnowledges(config?.knowledges)
   formRuntime.value = normalizeRuntimeRead(config?.runtime)
+  formSandbox.value = normalizeSandboxRead(config?.sandbox)
   formSystemPrompt.value = config?.systemPrompt ?? ''
   formModel.value = config?.modelId ?? FOLLOW_DEFAULT_MODEL
   formMcpNames.value = Array.isArray(config?.mcps) ? [...config.mcps] : []
@@ -422,6 +433,12 @@ async function onSave(): Promise<void> {
     activeNav.value = 'knowledge'
     return
   }
+  const sandboxError = sandboxSection.value?.validateBeforeSave() ?? null
+  if (sandboxError != null) {
+    message.warning(sandboxError)
+    activeNav.value = 'tools'
+    return
+  }
   saving.value = true
   try {
     await updateAgentDefinition(formAgentId.value, {
@@ -598,6 +615,12 @@ onMounted(() => {
                   <NSwitch v-model:value="formShell" :disabled="saving" />
                 </div>
               </div>
+              <AgentSandboxSection
+                ref="sandboxSection"
+                v-model="formSandbox"
+                :shell-enabled="formShell"
+                :disabled="saving"
+              />
               <div class="resource-toolbar">
                 <span class="resource-summary-pill">已选 {{ formBuiltinNames.length }} 个内置工具</span>
                 <div class="resource-toolbar-right">

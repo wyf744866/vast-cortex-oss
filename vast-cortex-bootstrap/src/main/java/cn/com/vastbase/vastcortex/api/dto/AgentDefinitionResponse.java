@@ -31,6 +31,9 @@ public class AgentDefinitionResponse {
     @Schema(description = "定义声明的远程 MCP name；选择器只读展示，对话请求体不得覆盖")
     private List<String> mcps;
 
+    @Schema(description = "生效沙盒模式；选择器摘要只读，缺省 LOCAL")
+    private String sandboxMode;
+
     @Schema(description = "配置（驼峰）；选择器摘要不返回")
     private AgentDefinitionConfig config;
 
@@ -66,8 +69,10 @@ public class AgentDefinitionResponse {
         out.enabled = view.enabled();
         if (view.config() == null) {
             out.mcps = List.of();
+            out.sandboxMode = "LOCAL";
         } else {
             out.mcps = new ArrayList<>(view.config().mcps());
+            out.sandboxMode = view.config().sandbox().mode();
         }
         return out;
     }
@@ -98,6 +103,10 @@ public class AgentDefinitionResponse {
 
     public List<String> getMcps() {
         return mcps;
+    }
+
+    public String getSandboxMode() {
+        return sandboxMode;
     }
 
     public AgentDefinitionConfig getConfig() {

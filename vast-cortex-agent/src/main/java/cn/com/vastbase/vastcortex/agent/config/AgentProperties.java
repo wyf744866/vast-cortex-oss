@@ -5,7 +5,10 @@ import cn.com.vastbase.vastcortex.agent.session.sse.AgentSessionConstants;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -60,6 +63,10 @@ public class AgentProperties {
      * 会话 LLM 调用策略：输出预算与思考档位。配置前缀 {@code vast-cortex.agent.chat}。
      */
     private Chat chat = new Chat();
+    /**
+     * Docker 沙盒站点配置。配置前缀 {@code vast-cortex.agent.sandbox}。
+     */
+    private Sandbox sandbox = new Sandbox();
 
     private static Map<String, String> defaultKnowledgeFilterHeaders() {
         Map<String, String> headers = new LinkedHashMap<>();
@@ -209,6 +216,19 @@ public class AgentProperties {
         this.chat = chat == null ? new Chat() : chat;
     }
 
+    public Sandbox getSandbox() {
+        return sandbox;
+    }
+
+    public void setSandbox(Sandbox sandbox) {
+        this.sandbox = sandbox == null ? new Sandbox() : sandbox;
+    }
+
+    /** 沙盒工作区：配置为空时回落到 {@code {workspace-dir}/sandbox}。 */
+    public Path sandboxWorkspacePath() {
+        return sandbox.workspacePath(workspacePath());
+    }
+
     /**
      * 会话 LLM 调用策略（AgentScope {@code OpenAIChatModel} 构建期注入）。
      * <p>
@@ -315,6 +335,157 @@ public class AgentProperties {
 
         public void setMessageRetentionMaxPerSession(int messageRetentionMaxPerSession) {
             this.messageRetentionMaxPerSession = messageRetentionMaxPerSession;
+        }
+    }
+
+    /**
+     * 站点级 Docker 沙盒开关、白名单与资源限制。
+     */
+    public static class Sandbox {
+
+        public static final String DEFAULT_BACKEND = "DOCKER";
+        public static final String DEFAULT_IMAGE = "vastcortex-agent-sandbox:3.13";
+        public static final String DEFAULT_MEMORY_LIMIT = "1g";
+        public static final int DEFAULT_CPU_COUNT = 1;
+        public static final int DEFAULT_PIDS_LIMIT = 256;
+        public static final String DEFAULT_NETWORK = "none";
+        public static final String NETWORK_BRIDGE = "bridge";
+        public static final String WORKSPACE_SUBDIR = "sandbox";
+
+        private boolean enabled = false;
+        private String backend = DEFAULT_BACKEND;
+        private String defaultImage = DEFAULT_IMAGE;
+        private List<String> allowedImages = new ArrayList<>(List.of(DEFAULT_IMAGE));
+        private String memoryLimit = DEFAULT_MEMORY_LIMIT;
+        private int cpuCount = DEFAULT_CPU_COUNT;
+        private int pidsLimit = DEFAULT_PIDS_LIMIT;
+        private String network = DEFAULT_NETWORK;
+        private String workspaceRoot = "";
+        private boolean requireSandboxForShell = false;
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public String getBackend() {
+            return backend;
+        }
+
+        public void setBackend(String backend) {
+            this.backend = backend;
+        }
+
+        public String getDefaultImage() {
+            return defaultImage;
+        }
+
+        public void setDefaultImage(String defaultImage) {
+            this.defaultImage = defaultImage;
+        }
+
+        public List<String> getAllowedImages() {
+            return allowedImages;
+        }
+
+        public void setAllowedImages(List<String> allowedImages) {
+            this.allowedImages = allowedImages == null
+                    ? new ArrayList<>()
+                    : new ArrayList<>(allowedImages);
+        }
+
+        public String getMemoryLimit() {
+            return memoryLimit;
+        }
+
+        public void setMemoryLimit(String memoryLimit) {
+            this.memoryLimit = memoryLimit;
+        }
+
+        public int getCpuCount() {
+            return cpuCount;
+        }
+
+        public void setCpuCount(int cpuCount) {
+            this.cpuCount = cpuCount;
+        }
+
+        public int getPidsLimit() {
+            return pidsLimit;
+        }
+
+        public void setPidsLimit(int pidsLimit) {
+            this.pidsLimit = pidsLimit;
+        }
+
+        public String getNetwork() {
+            return network;
+        }
+
+        public void setNetwork(String network) {
+            this.network = network;
+        }
+
+        public String getWorkspaceRoot() {
+            return workspaceRoot;
+        }
+
+        public void setWorkspaceRoot(String workspaceRoot) {
+            this.workspaceRoot = workspaceRoot;
+        }
+
+        public boolean isRequireSandboxForShell() {
+            return requireSandboxForShell;
+        }
+
+        public void setRequireSandboxForShell(boolean requireSandboxForShell) {
+            this.requireSandboxForShell = requireSandboxForShell;
+        }
+
+        public String resolvedDefaultImage() {
+            if (defaultImage == null || defaultImage.isBlank()) {
+                return DEFAULT_IMAGE;
+            }
+            return defaultImage.trim();
+        }
+
+        public List<String> resolvedAllowedImages() {
+            LinkedHashSet<String> names = new LinkedHashSet<>();
+            if (allowedImages != null) {
+                for (String item : allowedImages) {
+                    if (item != null && !item.isBlank()) {
+                        names.add(item.trim());
+                    }
+                }
+            }
+            if (names.isEmpty()) {
+                names.add(resolvedDefaultImage());
+            }
+            return List.copyOf(names);
+        }
+
+        public boolean imageAllowed(String image) {
+            if (image == null || image.isBlank()) {
+                return false;
+            }
+            String trimmed = image.trim();
+            for (String allowed : resolvedAllowedImages()) {
+                if (allowed.equals(trimmed)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public Path workspacePath(Path agentWorkspaceRoot) {
+            if (workspaceRoot != null && !workspaceRoot.isBlank()) {
+                return Path.of(workspaceRoot.trim());
+            }
+            Path root = agentWorkspaceRoot == null ? Path.of(DEFAULT_WORKSPACE_DIR) : agentWorkspaceRoot;
+            return root.resolve(WORKSPACE_SUBDIR);
         }
     }
 }

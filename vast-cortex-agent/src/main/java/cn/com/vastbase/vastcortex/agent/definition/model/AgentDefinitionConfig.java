@@ -20,6 +20,7 @@ import java.util.List;
  * {@code builtins} 不得含 {@code execute}；shell 能力由 {@code shell} 表达，缺省 false。
  * {@code knowledges} 省略或 null 视为 {@code { local: [], remote: [] }}。
  * {@code runtime} 省略或 null 按 AgentScope 现网默认补齐。
+ * {@code sandbox} 省略或 null 按 {@code LOCAL} / 空镜像 / {@code USER} 补齐。
  */
 @JsonDeserialize(builder = AgentDefinitionConfig.Builder.class)
 public final class AgentDefinitionConfig {
@@ -33,6 +34,7 @@ public final class AgentDefinitionConfig {
     private final boolean shell;
     private final AgentKnowledges knowledges;
     private final AgentRuntimeConfig runtime;
+    private final AgentSandboxConfig sandbox;
 
     private AgentDefinitionConfig(
             String systemPrompt,
@@ -43,7 +45,8 @@ public final class AgentDefinitionConfig {
             List<String> builtins,
             boolean shell,
             AgentKnowledges knowledges,
-            AgentRuntimeConfig runtime) {
+            AgentRuntimeConfig runtime,
+            AgentSandboxConfig sandbox) {
         this.systemPrompt = systemPrompt;
         this.modelId = modelId;
         this.allSkills = allSkills;
@@ -53,6 +56,7 @@ public final class AgentDefinitionConfig {
         this.shell = shell;
         this.knowledges = knowledges;
         this.runtime = runtime;
+        this.sandbox = sandbox;
     }
 
     public static AgentDefinitionConfig of(
@@ -66,7 +70,7 @@ public final class AgentDefinitionConfig {
             boolean allSkills,
             List<String> skills,
             List<String> mcps) {
-        return create(systemPrompt, modelId, allSkills, skills, mcps, null, null, null, null);
+        return create(systemPrompt, modelId, allSkills, skills, mcps, null, null, null, null, null);
     }
 
     public static AgentDefinitionConfig of(
@@ -76,7 +80,8 @@ public final class AgentDefinitionConfig {
             List<String> skills,
             List<String> mcps,
             List<String> builtins) {
-        return create(systemPrompt, modelId, allSkills, skills, mcps, builtins, null, null, null);
+        return create(
+                systemPrompt, modelId, allSkills, skills, mcps, builtins, null, null, null, null);
     }
 
     public static AgentDefinitionConfig of(
@@ -87,7 +92,8 @@ public final class AgentDefinitionConfig {
             List<String> mcps,
             List<String> builtins,
             boolean shell) {
-        return create(systemPrompt, modelId, allSkills, skills, mcps, builtins, shell, null, null);
+        return create(
+                systemPrompt, modelId, allSkills, skills, mcps, builtins, shell, null, null, null);
     }
 
     public static AgentDefinitionConfig of(
@@ -100,7 +106,16 @@ public final class AgentDefinitionConfig {
             boolean shell,
             AgentKnowledges knowledges) {
         return create(
-                systemPrompt, modelId, allSkills, skills, mcps, builtins, shell, knowledges, null);
+                systemPrompt,
+                modelId,
+                allSkills,
+                skills,
+                mcps,
+                builtins,
+                shell,
+                knowledges,
+                null,
+                null);
     }
 
     public static AgentDefinitionConfig of(
@@ -122,11 +137,36 @@ public final class AgentDefinitionConfig {
                 builtins,
                 shell,
                 knowledges,
-                runtime);
+                runtime,
+                null);
+    }
+
+    public static AgentDefinitionConfig of(
+            String systemPrompt,
+            String modelId,
+            boolean allSkills,
+            List<String> skills,
+            List<String> mcps,
+            List<String> builtins,
+            boolean shell,
+            AgentKnowledges knowledges,
+            AgentRuntimeConfig runtime,
+            AgentSandboxConfig sandbox) {
+        return create(
+                systemPrompt,
+                modelId,
+                allSkills,
+                skills,
+                mcps,
+                builtins,
+                shell,
+                knowledges,
+                runtime,
+                sandbox);
     }
 
     public static AgentDefinitionConfig defaults() {
-        return create("", "", true, List.of(), List.of(), null, null, null, null);
+        return create("", "", true, List.of(), List.of(), null, null, null, null, null);
     }
 
     @JsonProperty("systemPrompt")
@@ -180,6 +220,12 @@ public final class AgentDefinitionConfig {
         return runtime;
     }
 
+    /** 沙盒模式 / 镜像 / 隔离粒度；永不 null。 */
+    @JsonProperty("sandbox")
+    public AgentSandboxConfig sandbox() {
+        return sandbox;
+    }
+
     public boolean followSystemDefaultModel() {
         return modelId.isBlank();
     }
@@ -198,6 +244,7 @@ public final class AgentDefinitionConfig {
      * {@code allSkills} 为 null 视为 true。列表 null 视为空，但 {@code builtins} 为 null 时收成不写盘缺省名单。
      * {@code shell} 省略或 null 为 false。{@code knowledges} 省略或 null 为空范围。
      * {@code runtime} 省略或 null 按 AgentScope 现网默认补齐。
+     * {@code sandbox} 省略或 null 按 LOCAL 缺省补齐。
      * 名称去空白、去重。{@code allSkills} 为真时不读取 {@code skills}。
      */
     private static AgentDefinitionConfig create(
@@ -209,7 +256,8 @@ public final class AgentDefinitionConfig {
             List<String> builtins,
             Boolean shell,
             AgentKnowledges knowledges,
-            AgentRuntimeConfig runtime) {
+            AgentRuntimeConfig runtime,
+            AgentSandboxConfig sandbox) {
         String prompt = systemPrompt == null ? "" : systemPrompt;
         String resolvedModelId = modelId == null ? "" : modelId;
         boolean all = allSkills == null || allSkills;
@@ -231,6 +279,8 @@ public final class AgentDefinitionConfig {
         AgentKnowledges knowledgeScope = knowledges == null ? AgentKnowledges.empty() : knowledges;
         AgentRuntimeConfig runtimeConfig =
                 runtime == null ? AgentRuntimeConfig.defaults() : runtime;
+        AgentSandboxConfig sandboxConfig =
+                sandbox == null ? AgentSandboxConfig.defaults() : sandbox;
         return new AgentDefinitionConfig(
                 prompt,
                 resolvedModelId,
@@ -240,7 +290,8 @@ public final class AgentDefinitionConfig {
                 builtinNames,
                 shellEnabled,
                 knowledgeScope,
-                runtimeConfig);
+                runtimeConfig,
+                sandboxConfig);
     }
 
     private static List<String> normalizeNames(List<String> raw, String field) {
@@ -272,6 +323,7 @@ public final class AgentDefinitionConfig {
         private Boolean shell;
         private AgentKnowledges knowledges;
         private AgentRuntimeConfig runtime;
+        private AgentSandboxConfig sandbox;
 
         public Builder systemPrompt(String systemPrompt) {
             this.systemPrompt = systemPrompt;
@@ -318,6 +370,11 @@ public final class AgentDefinitionConfig {
             return this;
         }
 
+        public Builder sandbox(AgentSandboxConfig sandbox) {
+            this.sandbox = sandbox;
+            return this;
+        }
+
         @JsonAnySetter
         public void unknown(String name, Object ignored) {
             throw new VastCortexBadRequestException("unknown config field: " + name);
@@ -333,7 +390,8 @@ public final class AgentDefinitionConfig {
                     builtins,
                     shell,
                     knowledges,
-                    runtime);
+                    runtime,
+                    sandbox);
         }
     }
 }

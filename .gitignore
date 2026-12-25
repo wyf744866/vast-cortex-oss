@@ -2,6 +2,8 @@
 .claude
 .cursor
 .vscode
+.env
+.env.local
 .tmp*
 .worktrees/
 .superpowers/
@@ -29,5 +31,3 @@ packaging/work/
 packaging/media/**
 !packaging/media/**/
 !packaging/media/**/.gitkeep
-# 介质源 zip（exBase-DTS 离线包，仅本地提取用）
-packaging/exBase-DTS-*.zip

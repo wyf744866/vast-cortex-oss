@@ -5,6 +5,7 @@ import cn.com.vastbase.vastcortex.agent.definition.AgentDefinitionConstants;
 import cn.com.vastbase.vastcortex.agent.definition.dto.AgentDefinitionView;
 import cn.com.vastbase.vastcortex.agent.definition.model.AgentCompactionConfig;
 import cn.com.vastbase.vastcortex.agent.definition.model.AgentDefinitionConfig;
+import cn.com.vastbase.vastcortex.agent.definition.model.AgentSandboxConfig;
 import cn.com.vastbase.vastcortex.agent.definition.model.AgentRuntimeConfig;
 import cn.com.vastbase.vastcortex.agent.definition.model.AgentToolResultEvictionConfig;
 import cn.com.vastbase.vastcortex.agent.definition.service.impl.AgentDefinitionSnapshotServiceImpl;
@@ -57,6 +58,33 @@ class AgentDefinitionSnapshotServiceImplTest {
         assertEquals(
                 AgentDefinitionConstants.RUNTIME_MODEL_RETRY_COUNT_DEFAULT,
                 snapshot.runtime().modelRetryCount());
+        assertEquals("LOCAL", snapshot.sandbox().mode());
+        assertEquals("", snapshot.sandbox().image());
+        assertEquals("USER", snapshot.sandbox().isolationScope());
+    }
+
+    @Test
+    void freezePreservesExplicitSandbox() {
+        ModelConfig chat = new ModelConfig();
+        chat.setId("chat-default");
+        when(systemModelService.assigned(SystemModelAliases.DEFAULT)).thenReturn(Optional.of(chat));
+        AgentDefinitionConfig config = AgentDefinitionConfig.of(
+                "role",
+                "",
+                true,
+                List.of(),
+                List.of(),
+                BuiltinToolCatalog.readOnlyDefaults(),
+                true,
+                null,
+                null,
+                AgentSandboxConfig.of("DOCKER", "vastcortex-agent-sandbox:3.13", "SESSION"));
+
+        AgentDefinitionConfig snapshot = service.freezeFromConfig(config);
+
+        assertEquals("DOCKER", snapshot.sandbox().mode());
+        assertEquals("vastcortex-agent-sandbox:3.13", snapshot.sandbox().image());
+        assertEquals("SESSION", snapshot.sandbox().isolationScope());
     }
 
     @Test

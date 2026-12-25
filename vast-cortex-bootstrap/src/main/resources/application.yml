@@ -126,6 +126,19 @@ vast-cortex:
     # 0 = 不传该字段；端点输出上限低于默认值的环境须显式下调或置 0。
     chat:
       max-tokens: ${VAST_CORTEX_AGENT_CHAT_MAX_TOKENS:16384}
+    # Docker 沙盒：默认关闭。运行时只使用本机已 load 的镜像，禁止在线 pull。
+    sandbox:
+      enabled: ${VAST_CORTEX_AGENT_SANDBOX_ENABLED:false}
+      backend: ${VAST_CORTEX_AGENT_SANDBOX_BACKEND:DOCKER}
+      default-image: ${VAST_CORTEX_AGENT_SANDBOX_DEFAULT_IMAGE:vastcortex-agent-sandbox:3.13}
+      allowed-images:
+        - ${VAST_CORTEX_AGENT_SANDBOX_DEFAULT_IMAGE:vastcortex-agent-sandbox:3.13}
+      memory-limit: ${VAST_CORTEX_AGENT_SANDBOX_MEMORY_LIMIT:1g}
+      cpu-count: ${VAST_CORTEX_AGENT_SANDBOX_CPU_COUNT:1}
+      pids-limit: ${VAST_CORTEX_AGENT_SANDBOX_PIDS_LIMIT:256}
+      network: ${VAST_CORTEX_AGENT_SANDBOX_NETWORK:none}
+      workspace-root: ${VAST_CORTEX_AGENT_SANDBOX_WORKSPACE_ROOT:}
+      require-sandbox-for-shell: ${VAST_CORTEX_AGENT_SANDBOX_REQUIRE_SANDBOX_FOR_SHELL:false}
 
 logging:
   level:

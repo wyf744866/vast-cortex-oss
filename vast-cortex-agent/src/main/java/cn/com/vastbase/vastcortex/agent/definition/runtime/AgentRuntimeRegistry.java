@@ -1,11 +1,13 @@
 package cn.com.vastbase.vastcortex.agent.definition.runtime;
 
+import cn.com.vastbase.vastcortex.agent.config.AgentProperties;
 import cn.com.vastbase.vastcortex.agent.config.HarnessSharedRuntime;
 import cn.com.vastbase.vastcortex.agent.definition.AgentDefinitionConstants;
 import cn.com.vastbase.vastcortex.agent.definition.entity.AgentDefinition;
 import cn.com.vastbase.vastcortex.agent.definition.mapper.AgentDefinitionMapper;
 import cn.com.vastbase.vastcortex.agent.definition.model.AgentDefinitionConfig;
 import cn.com.vastbase.vastcortex.agent.definition.model.AgentDefinitionSpec;
+import cn.com.vastbase.vastcortex.agent.sandbox.runtime.AgentSandboxFilesystemFactory;
 import cn.com.vastbase.vastcortex.common.exception.VastCortexNotFoundException;
 import io.agentscope.harness.agent.HarnessAgent;
 import jakarta.annotation.PreDestroy;
@@ -45,12 +47,32 @@ public class AgentRuntimeRegistry {
     private final ConcurrentMap<SurfaceKey, SurfaceBucket> buckets = new ConcurrentHashMap<>();
     private final HarnessSharedRuntime sharedRuntime;
     private final AgentDefinitionMapper definitionMapper;
+    private final AgentProperties agentProperties;
+    private final AgentSandboxFilesystemFactory sandboxFilesystemFactory;
 
     public AgentRuntimeRegistry(
             HarnessSharedRuntime sharedRuntime,
             AgentDefinitionMapper definitionMapper) {
+        this(sharedRuntime, definitionMapper, new AgentProperties(), null);
+    }
+
+    public AgentRuntimeRegistry(
+            HarnessSharedRuntime sharedRuntime,
+            AgentDefinitionMapper definitionMapper,
+            AgentProperties agentProperties) {
+        this(sharedRuntime, definitionMapper, agentProperties, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public AgentRuntimeRegistry(
+            HarnessSharedRuntime sharedRuntime,
+            AgentDefinitionMapper definitionMapper,
+            AgentProperties agentProperties,
+            AgentSandboxFilesystemFactory sandboxFilesystemFactory) {
         this.sharedRuntime = sharedRuntime;
         this.definitionMapper = definitionMapper;
+        this.agentProperties = agentProperties;
+        this.sandboxFilesystemFactory = sandboxFilesystemFactory;
     }
 
     /**
@@ -67,7 +89,7 @@ public class AgentRuntimeRegistry {
         String id = normalizeAgentId(agentId);
         AgentRuntimeSurface resolved = resolveSurface(surface);
         AgentDefinition row = requireDefinition(id);
-        return getOrCreate(id, resolved, AgentHarnessSpec.from(row.getConfigJson()));
+        return getOrCreate(id, resolved, harnessSpecFrom(row.getConfigJson()));
     }
 
     /**
@@ -167,6 +189,10 @@ public class AgentRuntimeRegistry {
      */
     private HarnessAgent getOrCreate(
             String agentId, AgentRuntimeSurface surface, AgentHarnessSpec harnessSpec) {
+        // 缓存命中也必须复核 Docker / 本地镜像，避免 rmi 后隐式 pull。
+        if (sandboxFilesystemFactory != null) {
+            sandboxFilesystemFactory.requireReady(harnessSpec);
+        }
         SurfaceKey surfaceKey = new SurfaceKey(agentId, surface);
         for (; ; ) {
             SurfaceBucket bucket =
@@ -240,6 +266,11 @@ public class AgentRuntimeRegistry {
                 bucket.closeAll(agentId);
             }
         }
+    }
+
+    private AgentHarnessSpec harnessSpecFrom(AgentDefinitionConfig config) {
+        return AgentHarnessSpec.from(
+                config, agentProperties.getSandbox().resolvedDefaultImage());
     }
 
     private static String resolveSysPrompt(AgentDefinition row) {

@@ -71,6 +71,9 @@ class AgentDefinitionConfigTypeHandlerTest {
         assertEquals(
                 AgentDefinitionConstants.RUNTIME_TOOL_RESULT_EVICTION_MAX_CHARS_DEFAULT,
                 config.runtime().toolResultEviction().maxResultChars());
+        assertEquals("LOCAL", config.sandbox().mode());
+        assertEquals("", config.sandbox().image());
+        assertEquals("USER", config.sandbox().isolationScope());
 
         AgentDefinitionConfig nulled = AgentDefinitionConfigTypeHandler.read(
                 "{\"systemPrompt\":null,\"modelId\":null,\"allSkills\":null,"

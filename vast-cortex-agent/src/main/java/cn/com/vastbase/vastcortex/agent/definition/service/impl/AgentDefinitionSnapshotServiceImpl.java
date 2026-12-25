@@ -44,6 +44,7 @@ public class AgentDefinitionSnapshotServiceImpl implements AgentDefinitionSnapsh
                 .shell(config.shell())
                 .knowledges(config.knowledges())
                 .runtime(config.runtime())
+                .sandbox(config.sandbox())
                 .build();
     }
 

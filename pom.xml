@@ -37,7 +37,7 @@
         <!-- CVE-2026-22738 (SpEL injection in SimpleVectorStore): fixed in 1.1.4 -->
         <spring-ai-vector-store.version>1.1.4</spring-ai-vector-store.version>
         <!-- 2.1.0 正式版（main 已切 MCP SDK 2.1.0 的 Map inputSchema）发布后升版本，并删 McpSdkToolRegistrar。 -->
-        <agentscope.version>2.0.4</agentscope.version>
+        <agentscope.version>2.0.5</agentscope.version>
         <!-- 平台 MCP 客户端版本；AgentScope 各模块已 exclude 官方 SDK，不跟其传递的 0.17.2。 -->
         <mcp.sdk.version>2.1.0</mcp.sdk.version>
         <jjwt.version>0.12.6</jjwt.version>

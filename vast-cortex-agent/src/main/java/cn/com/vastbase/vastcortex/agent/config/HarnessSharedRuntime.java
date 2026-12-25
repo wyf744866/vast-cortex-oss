@@ -5,8 +5,10 @@ import cn.com.vastbase.vastcortex.agent.definition.AgentDefinitionConstants;
 import cn.com.vastbase.vastcortex.agent.definition.model.AgentCompactionConfig;
 import cn.com.vastbase.vastcortex.agent.definition.model.AgentRuntimeConfig;
 import cn.com.vastbase.vastcortex.agent.definition.model.AgentToolResultEvictionConfig;
+import cn.com.vastbase.vastcortex.agent.definition.model.AgentSandboxConfig;
 import cn.com.vastbase.vastcortex.agent.definition.runtime.AgentRuntimeSurface;
 import cn.com.vastbase.vastcortex.agent.definition.runtime.AgentHarnessSpec;
+import cn.com.vastbase.vastcortex.agent.sandbox.runtime.AgentSandboxFilesystemFactory;
 import cn.com.vastbase.vastcortex.agent.definition.turn.AgentPromptMiddleware;
 import cn.com.vastbase.vastcortex.agent.toolscope.filter.ToolScopeMiddleware;
 import cn.com.vastbase.vastcortex.agent.skill.load.SkillToolGroupMiddleware;
@@ -17,6 +19,7 @@ import io.agentscope.core.tool.Toolkit;
 import io.agentscope.harness.agent.HarnessAgent;
 import io.agentscope.harness.agent.IsolationScope;
 import io.agentscope.harness.agent.filesystem.spec.LocalFilesystemSpec;
+import io.agentscope.harness.agent.sandbox.impl.docker.DockerFilesystemSpec;
 import io.agentscope.harness.agent.memory.compaction.CompactionConfig;
 import io.agentscope.harness.agent.memory.compaction.ToolResultEvictionConfig;
 import io.agentscope.harness.agent.tools.ToolsConfig;
@@ -55,6 +58,7 @@ public final class HarnessSharedRuntime {
     private final AgentPromptMiddleware agentPromptMiddleware;
     private final ToolScopeMiddleware agentToolScopeMiddleware;
     private final SkillToolGroupMiddleware knowledgeSkillToolGroupMiddleware;
+    private final AgentSandboxFilesystemFactory sandboxFilesystemFactory;
 
     public HarnessSharedRuntime(
             AgentScopeModelFactory modelFactory,
@@ -67,6 +71,32 @@ public final class HarnessSharedRuntime {
             AgentPromptMiddleware agentPromptMiddleware,
             ToolScopeMiddleware agentToolScopeMiddleware,
             SkillToolGroupMiddleware knowledgeSkillToolGroupMiddleware) {
+        this(
+                modelFactory,
+                sessionMaxTokens,
+                toolkit,
+                toolsConfig,
+                workspaceRoot,
+                catalog,
+                stateStore,
+                agentPromptMiddleware,
+                agentToolScopeMiddleware,
+                knowledgeSkillToolGroupMiddleware,
+                null);
+    }
+
+    public HarnessSharedRuntime(
+            AgentScopeModelFactory modelFactory,
+            IntSupplier sessionMaxTokens,
+            Toolkit toolkit,
+            ToolsConfig toolsConfig,
+            Path workspaceRoot,
+            OverlaySkillCatalog catalog,
+            AgentStateStore stateStore,
+            AgentPromptMiddleware agentPromptMiddleware,
+            ToolScopeMiddleware agentToolScopeMiddleware,
+            SkillToolGroupMiddleware knowledgeSkillToolGroupMiddleware,
+            AgentSandboxFilesystemFactory sandboxFilesystemFactory) {
         this.modelFactory = Objects.requireNonNull(modelFactory, "modelFactory");
         this.sessionMaxTokens = Objects.requireNonNull(sessionMaxTokens, "sessionMaxTokens");
         this.toolkit = Objects.requireNonNull(toolkit, "toolkit");
@@ -79,6 +109,7 @@ public final class HarnessSharedRuntime {
                 Objects.requireNonNull(agentToolScopeMiddleware, "agentToolScopeMiddleware");
         this.knowledgeSkillToolGroupMiddleware = Objects.requireNonNull(
                 knowledgeSkillToolGroupMiddleware, "knowledgeSkillToolGroupMiddleware");
+        this.sandboxFilesystemFactory = sandboxFilesystemFactory;
     }
 
     public Toolkit toolkit() {
@@ -177,7 +208,8 @@ public final class HarnessSharedRuntime {
                 harnessSpec.builtins(),
                 harnessSpec.shell(),
                 surface,
-                harnessSpec.runtime());
+                harnessSpec.runtime(),
+                harnessSpec);
     }
 
     /**
@@ -191,10 +223,30 @@ public final class HarnessSharedRuntime {
             boolean shellEnabled,
             AgentRuntimeSurface surface,
             AgentRuntimeConfig runtime) {
+        return createOrchestrated(
+                name, sysPrompt, workspace, builtins, shellEnabled, surface, runtime, null);
+    }
+
+    private HarnessAgent createOrchestrated(
+            String name,
+            String sysPrompt,
+            Path workspace,
+            List<String> builtins,
+            boolean shellEnabled,
+            AgentRuntimeSurface surface,
+            AgentRuntimeConfig runtime,
+            AgentHarnessSpec harnessSpec) {
         AgentRuntimeSurface resolved = resolveOrchestratedSurface(surface);
         AgentRuntimeConfig runtimeConfig = resolveOrchestratedRuntime(runtime);
-        HarnessAgent agent =
-                build(name, sysPrompt, workspace, false, shellEnabled, resolved, runtimeConfig);
+        HarnessAgent agent = build(
+                name,
+                sysPrompt,
+                workspace,
+                false,
+                shellEnabled,
+                resolved,
+                runtimeConfig,
+                harnessSpec);
         BuiltinToolAssembly.retainSelected(agent.getToolkit(), builtins);
         log.info(
                 "created orchestrated HarnessAgent name={} workspace={} builtins={} "
@@ -222,6 +274,7 @@ public final class HarnessSharedRuntime {
                 probe,
                 shellEnabled,
                 AgentRuntimeSurface.CONSOLE,
+                null,
                 null);
     }
 
@@ -232,7 +285,8 @@ public final class HarnessSharedRuntime {
             boolean probe,
             boolean shellEnabled,
             AgentRuntimeSurface surface,
-            AgentRuntimeConfig runtime) {
+            AgentRuntimeConfig runtime,
+            AgentHarnessSpec harnessSpec) {
         Path resolvedWorkspace = Objects.requireNonNull(workspace, "workspace");
         prepareWorkspace(resolvedWorkspace);
         String resolvedName = name == null || name.isBlank()
@@ -253,11 +307,7 @@ public final class HarnessSharedRuntime {
                 .middleware(knowledgeSkillToolGroupMiddleware)
                 .skillRepository(catalog.bundled())
                 .stateStore(stateStore);
-        if (surface == AgentRuntimeSurface.PUBLIC) {
-            builder.filesystem(new LocalFilesystemSpec()
-                    .mode(LocalFsMode.ROOTED)
-                    .isolationScope(IsolationScope.SESSION));
-        }
+        applyFilesystem(builder, probe, surface, harnessSpec);
         // tools.json 与 runtime 限额正交：probe 套 tools.json；runtime 非 null 才装配限额。
         if (probe) {
             builder.toolsConfig(toolsConfig);
@@ -276,6 +326,44 @@ public final class HarnessSharedRuntime {
             builder.skillRepository(catalog.runtime());
         }
         return builder.build();
+    }
+
+    /**
+     * 探测壳永不装配 Docker。编排壳按快照 {@code sandbox.mode} 选择本地或 Docker 文件系统；
+     * {@code PUBLIC} 一律 SESSION。DOCKER 失败时抛错，不回落本地。
+     */
+    private void applyFilesystem(
+            HarnessAgent.Builder builder,
+            boolean probe,
+            AgentRuntimeSurface surface,
+            AgentHarnessSpec harnessSpec) {
+        if (probe) {
+            return;
+        }
+        boolean docker = harnessSpec != null && harnessSpec.dockerSandbox();
+        if (docker) {
+            if (sandboxFilesystemFactory == null) {
+                throw new IllegalStateException("sandbox filesystem factory is required for DOCKER mode");
+            }
+            DockerFilesystemSpec dockerSpec =
+                    sandboxFilesystemFactory.createDockerSpec(harnessSpec, surface);
+            builder.filesystem(dockerSpec);
+            return;
+        }
+        boolean sessionIsolation = surface == AgentRuntimeSurface.PUBLIC
+                || (harnessSpec != null
+                        && AgentSandboxConfig.ISOLATION_SESSION.equals(
+                                harnessSpec.sandboxIsolationScope()));
+        if (surface == AgentRuntimeSurface.PUBLIC) {
+            builder.filesystem(new LocalFilesystemSpec()
+                    .mode(LocalFsMode.ROOTED)
+                    .isolationScope(IsolationScope.SESSION));
+            return;
+        }
+        if (sessionIsolation) {
+            builder.filesystem(new LocalFilesystemSpec()
+                    .isolationScope(IsolationScope.SESSION));
+        }
     }
 
     private static AgentRuntimeSurface resolveOrchestratedSurface(AgentRuntimeSurface surface) {

@@ -1,42 +1,55 @@
-# 本地 / 私有化最小编排：PostgreSQL（pgvector）+ VastCortex
-# 用法：
-#   1) 先构建镜像：./packaging/build-app.sh && IMAGE_TAG=vast-cortex:local ./packaging/build-image.sh
-#   2) docker compose up -d
-# 控制台：http://localhost:18085/console/
+# VastCortex local stack: pgvector Postgres + application.
+# Usage: cp .env.example .env && docker compose up -d --build
 
 services:
-  db:
+  postgres:
     image: pgvector/pgvector:pg16
+    restart: unless-stopped
     environment:
-      POSTGRES_DB: vast_cortex
-      POSTGRES_USER: vastcortex
-      POSTGRES_PASSWORD: vastcortex
-    ports:
-      - "5432:5432"
+      POSTGRES_DB: ${POSTGRES_DB:-vast_cortex}
+      POSTGRES_USER: ${POSTGRES_USER:-vastcortex}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vastcortex}
     volumes:
-      - vc_pgdata:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U vastcortex -d vast_cortex"]
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 12
+      start_period: 10s
 
-  app:
-    image: ${IMAGE_TAG:-vast-cortex:local}
+  vast-cortex:
+    build: .
+    image: ${APP_IMAGE:-vast-cortex:local}
+    restart: unless-stopped
     depends_on:
-      db:
+      postgres:
         condition: service_healthy
     ports:
-      - "18085:18085"
+      - "${APP_PORT:-18085}:18085"
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/vast_cortex
-      SPRING_DATASOURCE_USERNAME: vastcortex
-      SPRING_DATASOURCE_PASSWORD: vastcortex
-      VAST_CORTEX_RAG_VECTOR_BACKEND: pgvector
       SERVER_PORT: "18085"
-    # 如需覆盖配置，取消注释并挂载本地目录：
-    # volumes:
-    #   - ./assembly/config:/app/config:ro
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-vast_cortex}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-vastcortex}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-vastcortex}
+      VAST_CORTEX_RAG_VECTOR_BACKEND: ${VAST_CORTEX_RAG_VECTOR_BACKEND:-pgvector}
+      VAST_CORTEX_RAG_WARM_UP_ON_STARTUP: ${VAST_CORTEX_RAG_WARM_UP_ON_STARTUP:-true}
+      VAST_CORTEX_KNOWLEDGE_PATH: /app/knowledge
+      VAST_CORTEX_LOG_DIR: /app/logs
+      VAST_CORTEX_AGENT_WORKSPACE_DIR: /app/.vast-cortex-workspace
+      VAST_CORTEX_AUTH_JWT_SECRET: ${VAST_CORTEX_AUTH_JWT_SECRET:-}
+      VAST_CORTEX_LLM_CRYPTO_KEY: ${VAST_CORTEX_LLM_CRYPTO_KEY:-}
+    volumes:
+      - vast_cortex_workspace:/app/.vast-cortex-workspace
+      - vast_cortex_logs:/app/logs
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:18085/api/v1/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 90s
 
 volumes:
-  vc_pgdata:
+  postgres_data:
+  vast_cortex_workspace:
+  vast_cortex_logs:

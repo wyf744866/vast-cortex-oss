@@ -1,5 +1,6 @@
 package cn.com.vastbase.vastcortex.agent.definition.runtime;
 
+import cn.com.vastbase.vastcortex.agent.config.AgentProperties;
 import cn.com.vastbase.vastcortex.agent.context.RuntimeContextAssembler;
 import cn.com.vastbase.vastcortex.agent.definition.model.AgentDefinitionConfig;
 import cn.com.vastbase.vastcortex.agent.definition.service.AgentDefinitionService;
@@ -28,6 +29,7 @@ public class OrchestratedRunPreparer {
     private final AgentMcpBinder agentMcpBinder;
     private final AgentRuntimeRegistry agentRuntimeRegistry;
     private final ChatGateway chatGateway;
+    private final AgentProperties agentProperties;
 
     public OrchestratedRunPreparer(
             AgentDefinitionService definitionService,
@@ -36,12 +38,32 @@ public class OrchestratedRunPreparer {
             AgentMcpBinder agentMcpBinder,
             AgentRuntimeRegistry agentRuntimeRegistry,
             ChatGateway chatGateway) {
+        this(
+                definitionService,
+                assembler,
+                snapshotContextApplier,
+                agentMcpBinder,
+                agentRuntimeRegistry,
+                chatGateway,
+                new AgentProperties());
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public OrchestratedRunPreparer(
+            AgentDefinitionService definitionService,
+            RuntimeContextAssembler assembler,
+            AgentSnapshotContextApplier snapshotContextApplier,
+            AgentMcpBinder agentMcpBinder,
+            AgentRuntimeRegistry agentRuntimeRegistry,
+            ChatGateway chatGateway,
+            AgentProperties agentProperties) {
         this.definitionService = definitionService;
         this.assembler = assembler;
         this.snapshotContextApplier = snapshotContextApplier;
         this.agentMcpBinder = agentMcpBinder;
         this.agentRuntimeRegistry = agentRuntimeRegistry;
         this.chatGateway = chatGateway;
+        this.agentProperties = agentProperties;
     }
 
     /**
@@ -69,7 +91,8 @@ public class OrchestratedRunPreparer {
             skillFilter = SkillFilter.none();
         }
         agentMcpBinder.ensure(snapshot.mcps());
-        AgentHarnessSpec harnessSpec = AgentHarnessSpec.from(snapshot);
+        AgentHarnessSpec harnessSpec = AgentHarnessSpec.from(
+                snapshot, agentProperties.getSandbox().resolvedDefaultImage());
         HarnessAgent shell = agentRuntimeRegistry.get(agentId, resolvedSurface, harnessSpec);
         agentMcpBinder.syncShell(shell.getToolkit());
         return new PreparedRun(shell, runtimeContext, skillFilter, snapshot);

@@ -245,7 +245,8 @@ class AgentScopeModelFactoryTest {
         ModelConfig snapshot = modelConfig(0.2);
         snapshot.setModel("deepseek-v4-pro");
         snapshot.setChatDialect(ChatDialect.DEEPSEEK);
-        assertEquals(1_000_000, AgentScopeModelFactory.resolveContextWindowSize(snapshot));
+        // AgentScope 2.0.5 方言表将 deepseek-v4-pro 窗口调整为 1_048_576
+        assertEquals(1_048_576, AgentScopeModelFactory.resolveContextWindowSize(snapshot));
     }
 
     @Test

@@ -123,6 +123,30 @@ RAG 向量后端通过 `vast-cortex.rag.vector.backend` 显式选择：
 
 ## 快速启动
 
+### Docker 快速启动
+
+需要 Docker Engine 与 Compose v2。首次启动前复制环境模板（默认账号与数据库口令仅用于本地）：
+
+```bash
+cp .env.example .env
+docker compose up -d --build
+```
+
+也可以：
+
+```bash
+make up
+make down
+```
+
+启动后：
+
+- 控制台：http://localhost:18085/console/
+- 健康检查：`GET http://localhost:18085/api/v1/health`
+- 默认账号 `admin` / `admin123`
+
+向量后端使用 Compose 中的 `pgvector/pgvector:pg16`。开源版不附带内置 `knowledge/` 语料，镜像内会创建空的 `/app/knowledge`，需要时再挂载外置目录。停止并保留数据用 `docker compose down`；连同数据卷一起删除用 `docker compose down -v`。
+
 ### 方式一：本地开发运行
 
 1. 准备数据库，并确保可连通
@@ -205,7 +229,7 @@ vast-cortex.*
 | `vast-cortex.auth.*` | 控制台登录 JWT 签名密钥等 |
 | `vast-cortex.llm.*` | 模型接入、主密钥、超时、Embedding 重试等 |
 | `vast-cortex.rag.*` | 知识库路径、向量后端、检索参数、索引构建参数 |
-| `vast-cortex.agent.*` | Agent 宿主身份头、缺省租户、工作区、AgentScope 表名、会话历史保留量、会话输出预算 |
+| `vast-cortex.agent.*` | Agent 宿主身份头、缺省租户、工作区、AgentScope 表名、会话历史保留量、会话输出预算、Docker 沙盒 |
 
 重点配置项示例：
 
@@ -216,6 +240,7 @@ vast-cortex.*
 | `vast-cortex.rag.vector.backend` | 向量后端，推荐 `vastbase`；本地 compose 可用 `pgvector` |
 | `vast-cortex.rag.knowledge-path` | 外置知识目录 |
 | `vast-cortex.agent.chat.max-tokens` | 会话（AgentScope）LLM 输出预算，语义同上 |
+| `vast-cortex.agent.sandbox.enabled` | Docker 沙盒站点开关，默认 `false`；镜像须事先 `docker load` |
 
 ## 构建与打包
 
@@ -265,7 +290,10 @@ IMAGE_TAG=vast-cortex:local docker compose up -d
 ├── .github/workflows/         GitHub Actions CI
 ├── assembly/                  发行包脚本与配置
 ├── packaging/                 build-app / build-image / Dockerfile
-├── docker-compose.yml         本地 Postgres + 应用编排
+├── Dockerfile                 多阶段镜像（前端 + Maven + JRE）
+├── docker-compose.yml         本地 pgvector + 应用编排
+├── Makefile                   Docker 常用目标
+├── docker/sandbox/            Agent Docker 沙盒离线镜像
 ├── docs/                      产品介绍与部署说明
 ├── vast-cortex-common/        公共模块
 ├── vast-cortex-platform/      鉴权、评测、Runtime Bundle、探活调度

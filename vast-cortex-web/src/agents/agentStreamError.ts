@@ -48,6 +48,12 @@ export function formatAgentStreamError(
     }
     return '模型 API 认证失败，请检查已激活模型的 API Key 或 Token'
   }
+  if (errorCode === 'sandbox_unavailable') {
+    if (errorMessage !== '') {
+      return errorMessage
+    }
+    return 'Docker 沙盒不可用，请确认 Docker 已启动且镜像已通过 docker load 导入'
+  }
 
   if (errorMessage === 'all tool calls were denied') {
     return '工具调用被拒绝'

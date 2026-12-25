@@ -1,0 +1,51 @@
+# Version control
+.git
+.gitignore
+.gitattributes
+.github
+
+# Build outputs
+**/target
+**/node_modules
+vast-cortex-web/dist
+vast-cortex-web/target
+
+# Local env and secrets
+.env
+.env.*
+!.env.example
+**/.env
+!**/.env.example
+
+# IDE / editor
+.idea
+.vscode
+.cursor
+.claude
+*.iml
+*.swp
+*.swo
+*~
+
+# OS
+**/.DS_Store
+Thumbs.db
+
+# Docs and local tooling not needed for the image build
+docs
+openspec
+scripts
+Jenkinsfile
+CLAUDE.md
+VastCortex开发规范.md
+
+# Packaging work dirs and large media
+packaging/work
+packaging/media
+
+# Runtime leftovers
+**/.vast-cortex-workspace
+**/logs
+.tmp*
+.worktrees
+.superpowers

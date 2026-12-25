@@ -6,6 +6,8 @@ public enum VastCortexErrorCode {
     /** 上游可解析的业务拒绝（如 OCR multipart 信封 status!=200）。 */
     LLM_UPSTREAM_REJECTED("Upstream rejected the request", 502),
     HISTORY_UNAVAILABLE("Agent session history is not available", 503),
+    /** Docker 沙盒 daemon 不可达、本地缺镜像或容器创建失败。 */
+    SANDBOX_UNAVAILABLE("Agent sandbox is not available", 503),
     /** 落库凭证解密失败（密文非法或主密钥不一致）。 */
     CRYPTO_DECRYPT_FAILED("Stored credential decryption failed", 500),
     BAD_REQUEST("Bad request", 400),

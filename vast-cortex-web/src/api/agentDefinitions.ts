@@ -43,6 +43,36 @@ export interface AgentRuntimeConfig {
   toolResultEviction?: AgentToolResultEvictionConfig | null
 }
 
+export type AgentSandboxMode = 'LOCAL' | 'DOCKER'
+export type AgentSandboxIsolationScope = 'USER' | 'SESSION'
+
+/** 编排沙盒；省略 / null 时后端按 LOCAL / 空镜像 / USER 补齐 */
+export interface AgentSandboxConfig {
+  mode?: AgentSandboxMode
+  image?: string
+  isolationScope?: AgentSandboxIsolationScope
+}
+
+export interface AgentSandboxImageStatus {
+  image: string
+  ready: boolean
+}
+
+export interface AgentSandboxStatus {
+  enabled: boolean
+  requireSandboxForShell: boolean
+  backend: string
+  dockerReachable: boolean
+  defaultImage: string
+  defaultImageReady: boolean
+  allowedImages: AgentSandboxImageStatus[]
+  memoryLimit: string
+  cpuCount: number
+  pidsLimit: number
+  network: string
+  workspaceRoot: string
+}
+
 /** 管理面 Agent 配置。字段名与库存 JSON 一致。 */
 export interface AgentDefinitionConfig {
   systemPrompt?: string
@@ -61,6 +91,8 @@ export interface AgentDefinitionConfig {
   knowledges?: AgentKnowledges | null
   /** 运行限额与上下文策略；省略 / null 时后端填充 defaults */
   runtime?: AgentRuntimeConfig | null
+  /** 沙盒隔离；省略时后端按 LOCAL 补齐 */
+  sandbox?: AgentSandboxConfig | null
 }
 
 /** 对齐 AgentDefinitionResponse（管理面完整 / 选择器摘要） */
@@ -71,6 +103,8 @@ export interface AgentDefinitionItem {
   enabled: boolean
   /** 选择器摘要上的只读 MCP name */
   mcps?: string[]
+  /** 选择器摘要上的只读沙盒模式；缺省 LOCAL */
+  sandboxMode?: AgentSandboxMode | string
   config?: AgentDefinitionConfig
   createdBy?: string
   updatedBy?: string
@@ -128,4 +162,9 @@ export function listEnabledAgentDefinitions(): Promise<AgentDefinitionItem[]> {
   return businessHttp
     .get<AgentDefinitionItem[]>('/agent/definitions')
     .then((r) => r.data)
+}
+
+/** 站点 Docker 沙盒只读状态（管理面前缀 /api/v1/admin） */
+export function getAgentSandboxStatus(): Promise<AgentSandboxStatus> {
+  return http.get<AgentSandboxStatus>('/agent/sandbox/status').then((r) => r.data)
 }
