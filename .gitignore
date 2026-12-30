@@ -1,6 +1,7 @@
 .idea
 .claude
 .cursor
+.agents
 .vscode
 .env
 .env.local

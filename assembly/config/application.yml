@@ -33,6 +33,9 @@ vast-cortex:
   auth:
     # 可选；未设置时首启自动生成并写入库表 vc_auth_secret
     jwt-secret: ${VAST_CORTEX_AUTH_JWT_SECRET:}
+  usage:
+    # 用量与 Agent Run 审计保留天数；<=0 关闭自动清理
+    retention-days: ${VAST_CORTEX_USAGE_RETENTION_DAYS:90}
   llm:
     # 可选；未设置时首启自动生成并写入 vc_auth_secret(id=llm-crypto)
     crypto-key: ${VAST_CORTEX_LLM_CRYPTO_KEY:}

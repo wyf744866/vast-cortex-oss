@@ -7,6 +7,8 @@ import { listProjectMatrix, type OverrideCell, type ProjectMatrixRow } from '@/a
 import { listCorpora } from '@/api/rag'
 import { listRemoteKnowledge, type RemoteKnowledgeItem } from '@/api/remoteKnowledge'
 import { listRemoteMcp, type RemoteMcpItem } from '@/api/remoteMcp'
+import { fetchUsageSummary, formatToken, type UsageSummary } from '@/api/usage'
+import { useAuthStore } from '@/stores/auth'
 import type { SystemModelAssignment } from '@/api/systemModels'
 import { useSystemModels } from '@/composables/useSystemModels'
 import type { LlmModel, RagCorpusDetail } from '@/types/admin'
@@ -43,6 +45,8 @@ interface ResourceItemView {
 }
 
 const router = useRouter()
+const auth = useAuthStore()
+const isAdmin = computed(() => auth.isAdminOrAbove)
 const { refresh, aliasModelId, aliasPresent, defaultPresent, loading, assignments } = useSystemModels()
 
 const catalog = ref<LlmModel[]>([])
@@ -53,6 +57,7 @@ const evaluationItems = ref<EvaluationItem[]>([])
 const matrixRows = ref<ProjectMatrixRow[]>([])
 const loadingExtra = ref(false)
 const matrixLoading = ref(false)
+const usageSummary = ref<UsageSummary | null>(null)
 
 function truncateText(text: string, maxChars: number): string {
   if (text.length <= maxChars) {
@@ -308,9 +313,18 @@ async function loadExtras(): Promise<void> {
   }
 }
 
+async function loadUsage(): Promise<void> {
+  try {
+    usageSummary.value = await fetchUsageSummary()
+  } catch {
+    usageSummary.value = null
+  }
+}
+
 onMounted(() => {
   void refresh()
   void loadExtras()
+  void loadUsage()
 })
 </script>
 
@@ -334,6 +348,27 @@ onMounted(() => {
         </template>
       </span>
     </div>
+
+    <section class="overview-section">
+      <div class="section-head">
+        <h2 class="section-title">近 7 日用量概览</h2>
+        <button type="button" class="section-link" @click="go('usage')">查看用量统计</button>
+      </div>
+      <button type="button" class="usage-overview-card" @click="go('usage')">
+        <div class="usage-overview-grid" :class="{ 'usage-overview-grid-admin': isAdmin }">
+          <div v-if="isAdmin" class="usage-overview-metric">
+            <div class="stat-label">网关调用</div>
+            <div class="stat-value">{{ usageSummary?.gateway?.total ?? '—' }}</div>
+            <div class="stat-label">总 Token {{ formatToken(usageSummary?.gateway?.totalTokens) }}</div>
+          </div>
+          <div class="usage-overview-metric">
+            <div class="stat-label">Agent Run</div>
+            <div class="stat-value">{{ usageSummary?.agent?.total ?? '—' }}</div>
+            <div class="stat-label">总 Token {{ formatToken(usageSummary?.agent?.totalTokens) }}</div>
+          </div>
+        </div>
+      </button>
+    </section>
 
     <section class="overview-section">
       <div class="section-head">
@@ -696,6 +731,28 @@ onMounted(() => {
 }
 .model-default-rest {
   margin-top: 2px;
+}
+.usage-overview-card {
+  width: 100%;
+  border: 1px solid #eef0f3;
+  background: #fff;
+  border-radius: 12px;
+  padding: 16px;
+  text-align: left;
+  cursor: pointer;
+}
+.usage-overview-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+.usage-overview-grid-admin {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.usage-overview-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
 }
 .resource-cell {
   display: inline-block;

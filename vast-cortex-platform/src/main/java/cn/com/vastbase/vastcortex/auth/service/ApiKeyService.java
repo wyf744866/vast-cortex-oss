@@ -30,6 +30,11 @@ public interface ApiKeyService {
     CreatedApiKey get(String id);
 
     /**
+     * 按 id 只投影项目名，不读取 {@code key_plain}。不存在或名为空时返回 {@code null}。
+     */
+    String findNameById(String id);
+
+    /**
      * 校验明文 API Key；无效抛 {@link VastCortexErrorCode#API_KEY_UNAUTHORIZED}。
      * 返回该 Key 记录（id / 项目名 name / 前缀），供审计写入。
      */

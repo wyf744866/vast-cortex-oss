@@ -16,6 +16,7 @@ import KnowledgeCorpusDetailView from '@/views/KnowledgeCorpusDetailView.vue'
 import McpView from '@/views/McpView.vue'
 import EvaluationView from '@/views/EvaluationView.vue'
 import ApiKeysView from '@/views/ApiKeysView.vue'
+import UsageAuditView from '@/views/UsageAuditView.vue'
 
 const router = createRouter({
   history: createWebHistory(CONSOLE_BASE),
@@ -38,6 +39,7 @@ const router = createRouter({
         { path: '', redirect: '/overview' },
         { path: 'overview', name: 'overview', component: OverviewView },
         { path: 'agents', name: 'agents', component: AgentListView },
+        { path: 'usage', name: 'usage', component: UsageAuditView },
         {
           path: 'agents/:agentId/edit',
           name: 'agent-definition-edit',

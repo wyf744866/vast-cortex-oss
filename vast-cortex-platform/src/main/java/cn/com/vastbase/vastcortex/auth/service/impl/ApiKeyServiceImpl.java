@@ -81,6 +81,20 @@ public class ApiKeyServiceImpl implements ApiKeyService {
     }
 
     @Override
+    public String findNameById(String id) {
+        if (id == null || id.isBlank()) {
+            return null;
+        }
+        ApiKeyRecord row = mapper.selectOne(Wrappers.<ApiKeyRecord>lambdaQuery()
+                .select(ApiKeyRecord::getName)
+                .eq(ApiKeyRecord::getId, id.trim()));
+        if (row == null || row.getName() == null || row.getName().isBlank()) {
+            return null;
+        }
+        return row.getName().trim();
+    }
+
+    @Override
     public CreatedApiKey get(String id) {
         if (id == null || id.isBlank()) {
             throw new VastCortexNotFoundException("api key not found");

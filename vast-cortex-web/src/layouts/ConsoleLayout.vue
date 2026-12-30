@@ -4,7 +4,7 @@ import { useSettingsModal } from '@/composables/useSettingsModal'
 import { useSystemModels } from '@/composables/useSystemModels'
 import vastMark from '@/assets/vast-mark.svg'
 import { useAuthStore } from '@/stores/auth'
-import { Books, Box, Code, Dashboard, Key, Plug, Robot, Target } from '@vicons/tabler'
+import { Books, Box, ChartBar, Code, Dashboard, Key, Plug, Robot, Target } from '@vicons/tabler'
 import { NAlert, NIcon } from 'naive-ui'
 import { computed, onMounted, type Component } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
@@ -33,6 +33,7 @@ const allNavGroups: NavGroup[] = [
     items: [
       { key: 'overview', label: '总览', to: '/overview', icon: Dashboard },
       { key: 'agents', label: 'Agents', to: '/agents', icon: Robot },
+      { key: 'usage', label: '用量统计', to: '/usage', icon: ChartBar },
     ],
   },
   {

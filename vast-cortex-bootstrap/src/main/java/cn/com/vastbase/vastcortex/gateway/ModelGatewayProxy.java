@@ -13,6 +13,8 @@ import cn.com.vastbase.vastcortex.llm.gateway.usage.SseUsageAccumulator;
 import cn.com.vastbase.vastcortex.llm.gateway.usage.TokenUsage;
 import cn.com.vastbase.vastcortex.llm.service.SystemModelService;
 import cn.com.vastbase.vastcortex.llm.support.UpstreamEndpoint;
+import cn.com.vastbase.vastcortex.platform.usage.model.UsageAuditConstants;
+import cn.com.vastbase.vastcortex.platform.usage.support.UsageTokenSupport;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PreDestroy;
@@ -20,6 +22,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.http.MediaType;
@@ -85,6 +88,7 @@ public class ModelGatewayProxy {
     private final Duration streamIdleTimeout;
     private final int rateLimitPerMinute;
     private final ScheduledExecutorService watchdog;
+    private final GatewayUsageRecorder usageRecorder;
 
     public ModelGatewayProxy(SystemModelService systemModelService,
                              ObjectMapper objectMapper,
@@ -93,11 +97,31 @@ public class ModelGatewayProxy {
                              GatewayFailoverCooldown failoverCooldown,
                              @Qualifier(ModelGatewayExecutorConfiguration.GATEWAY_EXECUTOR_BEAN)
                              AsyncTaskExecutor gatewayExecutor) {
+        this(
+                systemModelService,
+                objectMapper,
+                llmProperties,
+                rateLimiter,
+                failoverCooldown,
+                gatewayExecutor,
+                null);
+    }
+
+    @Autowired
+    public ModelGatewayProxy(SystemModelService systemModelService,
+                             ObjectMapper objectMapper,
+                             LlmProperties llmProperties,
+                             GatewayRateLimiter rateLimiter,
+                             GatewayFailoverCooldown failoverCooldown,
+                             @Qualifier(ModelGatewayExecutorConfiguration.GATEWAY_EXECUTOR_BEAN)
+                             AsyncTaskExecutor gatewayExecutor,
+                             GatewayUsageRecorder usageRecorder) {
         this.systemModelService = systemModelService;
         this.objectMapper = objectMapper;
         this.rateLimiter = rateLimiter;
         this.failoverCooldown = failoverCooldown;
         this.gatewayExecutor = gatewayExecutor;
+        this.usageRecorder = usageRecorder;
         this.readTimeout = llmProperties.getReadTimeout();
         this.streamFirstByteTimeout = llmProperties.getStreamFirstByteTimeout();
         this.streamIdleTimeout = llmProperties.getStreamIdleTimeout();
@@ -121,24 +145,62 @@ public class ModelGatewayProxy {
      * ResponseEntity<byte[]>。见 ModelGatewayController.complete 的泛型擦除说明。
      */
     public CompletableFuture<?> proxy(HttpServletRequest request, HttpServletResponse response) {
-        String project = GatewayProxySupport.projectAndRateLimit(request, rateLimiter, rateLimitPerMinute);
+        GatewayUsageRecorder.Capture capture = usageRecorder == null
+                ? null
+                : usageRecorder.begin(request, UsageAuditConstants.ENDPOINT_CHAT, null, false);
+        try {
+            String project = GatewayProxySupport.projectAndRateLimit(request, rateLimiter, rateLimitPerMinute);
 
-        byte[] raw = readBody(request);
-        String alias = readAlias(raw);
-        // 按调用方项目解析：default/vision 可被项目覆盖指向场景别名；场景名调用与无覆盖时等同全局链
-        List<ModelConfig> chain = systemModelService.gatewayChain(alias, project);
-        if (chain.isEmpty()) {
-            throw new VastCortexLLMUnavailableException("no model assigned for alias: " + alias);
-        }
-        List<ModelConfig> ordered = failoverCooldown.preferAvailable(chain);
+            byte[] raw = readBody(request);
+            String alias = readAlias(raw);
+            boolean stream = isStreaming(raw);
+            if (usageRecorder != null) {
+                capture = usageRecorder.begin(
+                        request, UsageAuditConstants.ENDPOINT_CHAT, alias, stream);
+            }
+            // 按调用方项目解析：default/vision 可被项目覆盖指向场景别名；场景名调用与无覆盖时等同全局链
+            List<ModelConfig> chain = systemModelService.gatewayChain(alias, project);
+            if (chain.isEmpty()) {
+                throw new VastCortexLLMUnavailableException("no model assigned for alias: " + alias);
+            }
+            List<ModelConfig> ordered = failoverCooldown.preferAvailable(chain);
 
-        boolean stream = isStreaming(raw);
-        if (stream) {
-            return CompletableFuture.supplyAsync(
-                    () -> iterateChain(raw, alias, project, ordered, true, response),
-                    gatewayExecutor);
+            if (stream) {
+                GatewayUsageRecorder.Capture streamCapture = capture;
+                return CompletableFuture.supplyAsync(
+                        () -> proxyStream(raw, alias, project, ordered, response, streamCapture),
+                        gatewayExecutor);
+            }
+            Object result = iterateChain(raw, alias, project, ordered, false, response, capture);
+            recordNonStreamResult(capture, result);
+            return CompletableFuture.completedFuture(result);
+        } catch (RuntimeException e) {
+            if (usageRecorder != null) {
+                usageRecorder.failFromException(capture, null, e);
+            }
+            throw e;
         }
-        return CompletableFuture.completedFuture(iterateChain(raw, alias, project, ordered, false, response));
+    }
+
+    private Object proxyStream(
+            byte[] raw,
+            String alias,
+            String project,
+            List<ModelConfig> ordered,
+            HttpServletResponse response,
+            GatewayUsageRecorder.Capture capture) {
+        try {
+            Object result = iterateChain(raw, alias, project, ordered, true, response, capture);
+            if (result instanceof ResponseEntity<?>) {
+                recordNonStreamResult(capture, result);
+            }
+            return result;
+        } catch (RuntimeException e) {
+            if (usageRecorder != null) {
+                usageRecorder.failFromException(capture, null, e);
+            }
+            throw e;
+        }
     }
 
     private Object iterateChain(byte[] raw,
@@ -146,34 +208,53 @@ public class ModelGatewayProxy {
                                 String project,
                                 List<ModelConfig> chain,
                                 boolean stream,
-                                HttpServletResponse response) {
+                                HttpServletResponse response,
+                                GatewayUsageRecorder.Capture capture) {
         Object lastUpstream = null;
+        ModelConfig lastConfig = null;
         VastCortexLLMUnavailableException lastConnect = null;
         for (ModelConfig config : chain) {
             try {
                 byte[] body = GatewayProxySupport.rewriteModel(
                         objectMapper, raw, config.getModel(), BODY_NOUN);
+                if (capture != null) {
+                    capture.setLastConfig(config);
+                }
                 ForwardAttempt attempt = stream
-                        ? forwardStream(body, config, alias, project, response)
+                        ? forwardStream(body, config, alias, project, response, capture)
                         : forward(body, config, alias, project);
                 if (attempt.shouldFailover()) {
                     failoverCooldown.mark(config.getId());
                     lastUpstream = attempt.response();
+                    lastConfig = config;
                     // failover 分支恒为 ResponseEntity<byte[]>（流式成功分支直接 return，不会到这里）
                     int status = ((ResponseEntity<?>) lastUpstream).getStatusCode().value();
                     log.warn("model gateway failover: alias={}, upstream_model={}, status={}",
                             alias, config.getModel(), status);
                     continue;
                 }
+                if (stream && usageRecorder != null && attempt.response() instanceof StreamingResponseBody) {
+                    // 流式终态在 copyWithIdleTimeout 结束时记账
+                    return attempt.response();
+                }
                 return attempt.response();
             } catch (VastCortexLLMUnavailableException e) {
+                if (capture != null) {
+                    capture.setLastConfig(config);
+                }
                 failoverCooldown.mark(config.getId());
                 lastConnect = e;
+                lastConfig = config;
                 log.warn("model gateway connect failed, will failover: alias={}, upstream_model={}",
                         alias, config.getModel(), e);
             }
         }
         if (lastUpstream != null) {
+            if (stream && usageRecorder != null && lastUpstream instanceof ResponseEntity<?> entity) {
+                @SuppressWarnings("unchecked")
+                ResponseEntity<byte[]> typed = (ResponseEntity<byte[]>) entity;
+                usageRecorder.failFromEntity(capture, lastConfig, typed);
+            }
             return lastUpstream;
         }
         if (lastConnect != null) {
@@ -183,7 +264,8 @@ public class ModelGatewayProxy {
     }
 
     private ForwardAttempt forwardStream(byte[] body, ModelConfig config, String alias, String project,
-                                         HttpServletResponse response) {
+                                         HttpServletResponse response,
+                                         GatewayUsageRecorder.Capture capture) {
         HttpRequest upstream = upstreamRequest(body, config, streamFirstByteTimeout).build();
         HttpResponse<InputStream> upstreamResponse;
         try {
@@ -212,7 +294,8 @@ public class ModelGatewayProxy {
         InputStream upstreamBody = upstreamResponse.body();
         String upstreamModel = config.getModel();
         StreamingResponseBody streamBody = outputStream ->
-                copyWithIdleTimeout(upstreamBody, outputStream, project, alias, upstreamModel, status);
+                copyWithIdleTimeout(
+                        upstreamBody, outputStream, project, alias, upstreamModel, status, config, capture);
         return ForwardAttempt.completed(streamBody);
     }
 
@@ -232,7 +315,7 @@ public class ModelGatewayProxy {
                 return ForwardAttempt.failover(
                         GatewayProxySupport.passthroughResponse(status, payload, contentType, retryAfter));
             }
-            TokenUsage usage = JsonUsageParser.parse(objectMapper, payload);
+            TokenUsage usage = UsageTokenSupport.normalize(JsonUsageParser.parse(objectMapper, payload));
             logUsage(project, alias, config.getModel(), status, false, usage);
             return ForwardAttempt.completed(ResponseEntity.status(status)
                     .contentType(GatewayProxySupport.resolveMediaType(
@@ -281,7 +364,9 @@ public class ModelGatewayProxy {
                                      String project,
                                      String alias,
                                      String upstreamModel,
-                                     int status) throws IOException {
+                                     int status,
+                                     ModelConfig config,
+                                     GatewayUsageRecorder.Capture capture) throws IOException {
         SseUsageAccumulator usageAccumulator = new SseUsageAccumulator(objectMapper);
         AtomicReference<ScheduledFuture<?>> idleFuture = new AtomicReference<>();
         long idleMillis = streamIdleTimeout.toMillis();
@@ -303,13 +388,50 @@ public class ModelGatewayProxy {
                 out.write(buffer, 0, read);
                 out.flush();
             }
-            logUsage(project, alias, upstreamModel, status, true, usageAccumulator.snapshot());
+            TokenUsage usage = UsageTokenSupport.normalize(usageAccumulator.snapshot());
+            logUsage(project, alias, upstreamModel, status, true, usage);
+            recordStreamTerminal(capture, config, status, true, usage);
         } catch (IOException e) {
-            logUsage(project, alias, upstreamModel, status, true, usageAccumulator.snapshot());
+            TokenUsage usage = UsageTokenSupport.normalize(usageAccumulator.snapshot());
+            logUsage(project, alias, upstreamModel, status, true, usage);
+            recordStreamTerminal(capture, config, status, false, usage);
             throw e;
         } finally {
             cancelWatchdog(idleFuture);
         }
+    }
+
+    private void recordNonStreamResult(GatewayUsageRecorder.Capture capture, Object result) {
+        if (usageRecorder == null || capture == null) {
+            return;
+        }
+        if (result instanceof ResponseEntity<?> entity) {
+            Object body = entity.getBody();
+            byte[] payload = body instanceof byte[] bytes ? bytes : new byte[0];
+            int status = entity.getStatusCode().value();
+            TokenUsage usage = usageRecorder.parseUsage(payload);
+            if (status >= 200 && status < 300) {
+                usageRecorder.succeed(capture, null, status, usage);
+            } else {
+                usageRecorder.fail(capture, null, status, "upstream_error", usage);
+            }
+        }
+    }
+
+    private void recordStreamTerminal(
+            GatewayUsageRecorder.Capture capture,
+            ModelConfig config,
+            int status,
+            boolean completed,
+            TokenUsage usage) {
+        if (usageRecorder == null) {
+            return;
+        }
+        if (completed && status >= 200 && status < 300) {
+            usageRecorder.succeed(capture, config, status, usage);
+            return;
+        }
+        usageRecorder.fail(capture, config, status, completed ? "upstream_error" : "stream_aborted", usage);
     }
 
     private void armWatchdog(InputStream in,

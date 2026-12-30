@@ -13,6 +13,8 @@ import cn.com.vastbase.vastcortex.agent.definition.runtime.PreparedRun;
 import cn.com.vastbase.vastcortex.agent.definition.service.AgentDefinitionSnapshotService;
 import cn.com.vastbase.vastcortex.agent.session.history.model.AgentSessionSource;
 import cn.com.vastbase.vastcortex.agent.session.history.model.FinishReason;
+import cn.com.vastbase.vastcortex.agent.usage.AgentRunAuditContext;
+import cn.com.vastbase.vastcortex.agent.usage.AgentRunAuditSupport;
 import cn.com.vastbase.vastcortex.common.exception.VastCortexBadRequestException;
 import cn.com.vastbase.vastcortex.common.exception.VastCortexConflictException;
 import cn.com.vastbase.vastcortex.common.exception.VastCortexNotFoundException;
@@ -38,6 +40,7 @@ import reactor.core.publisher.Flux;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -64,6 +67,7 @@ public class PublicAgentProtocolService {
     private final PublicAgentTurnRecorder turnRecorder;
     private final AgentDefinitionSnapshotService snapshotService;
     private final OrchestratedRunPreparer orchestratedRunPreparer;
+    private final AgentRunAuditSupport auditSupport;
 
     private final ConcurrentMap<String, ProtocolRunContext> runs = new ConcurrentHashMap<>();
     private final ConcurrentMap<String, Object> submitLocks = new ConcurrentHashMap<>();
@@ -77,12 +81,32 @@ public class PublicAgentProtocolService {
             PublicAgentTurnRecorder turnRecorder,
             AgentDefinitionSnapshotService snapshotService,
             OrchestratedRunPreparer orchestratedRunPreparer) {
+        this(
+                agentProperties,
+                accessGuard,
+                storeSessionKeyCodec,
+                turnRecorder,
+                snapshotService,
+                orchestratedRunPreparer,
+                null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public PublicAgentProtocolService(
+            AgentProperties agentProperties,
+            PublicAgentAccessGuard accessGuard,
+            PublicStoreSessionKeyCodec storeSessionKeyCodec,
+            PublicAgentTurnRecorder turnRecorder,
+            AgentDefinitionSnapshotService snapshotService,
+            OrchestratedRunPreparer orchestratedRunPreparer,
+            AgentRunAuditSupport auditSupport) {
         this.agentProperties = agentProperties;
         this.accessGuard = accessGuard;
         this.storeSessionKeyCodec = storeSessionKeyCodec;
         this.turnRecorder = turnRecorder;
         this.snapshotService = snapshotService;
         this.orchestratedRunPreparer = orchestratedRunPreparer;
+        this.auditSupport = auditSupport;
     }
 
     @PostConstruct
@@ -151,7 +175,13 @@ public class PublicAgentProtocolService {
         if (taskRepository.find(storeTaskId).isPresent() || runs.containsKey(storeTaskId)) {
             throw new VastCortexConflictException("task_id already exists: " + clientTaskId);
         }
-        AgentDefinitionConfig snapshot = snapshotService.freezeFromDefinition(agentId);
+        AgentDefinitionConfig snapshot;
+        try {
+            snapshot = snapshotService.freezeFromDefinition(agentId);
+        } catch (RuntimeException e) {
+            recordProtocolFailure(identity, clientTaskId, agentId, e);
+            throw e;
+        }
         ProtocolRunContext run = new ProtocolRunContext(
                 identity, clientTaskId, storeTaskId, agentId, snapshot);
         runs.put(storeTaskId, run);
@@ -179,6 +209,7 @@ public class PublicAgentProtocolService {
         } catch (RuntimeException ex) {
             disposeQuietly(terminalWatch);
             runs.remove(storeTaskId, run);
+            recordProtocolFailure(identity, clientTaskId, agentId, ex);
             throw ex;
         }
         // 订阅晚到时的兜底：仓内已是终态则直接补记
@@ -216,6 +247,8 @@ public class PublicAgentProtocolService {
         ProtocolRunContext run = runs.get(storeTaskId);
         if (run != null && !run.persistedTerminal) {
             finishAssistant(run, "", FinishReason.ABORTED, "cancelled", "task cancelled");
+        } else if (run == null) {
+            recordProtocolCanceled(identity, clientTaskId);
         }
     }
 
@@ -258,6 +291,21 @@ public class PublicAgentProtocolService {
         builder.from(prepared.runtimeContext());
         builder.userId(run.identity.userId());
         builder.sessionId(run.storeTaskId);
+        if (auditSupport != null) {
+            RuntimeContext built = builder.build();
+            auditSupport.bindPublic(
+                    built,
+                    run.clientTaskId,
+                    run.clientTaskId,
+                    AgentSessionSource.AGENT_PROTOCOL,
+                    run.agentId,
+                    auditSupport.snapshotName(run.agentId),
+                    run.snapshot,
+                    run.identity.apiKeyId(),
+                    run.identity.userId());
+            run.auditContext = auditSupport.contextOf(built);
+            builder.from(built);
+        }
     }
 
     private PreparedRun ensurePrepared(ProtocolRunContext run) {
@@ -269,16 +317,21 @@ public class PublicAgentProtocolService {
             if (run.prepared != null) {
                 return run.prepared;
             }
-            PreparedRun prepared = orchestratedRunPreparer.prepare(
-                    run.identity.tenantId(),
-                    run.identity.userId(),
-                    run.clientTaskId,
-                    Map.of(),
-                    run.agentId,
-                    run.snapshot,
-                    AgentRuntimeSurface.PUBLIC);
-            run.prepared = prepared;
-            return prepared;
+            try {
+                PreparedRun prepared = orchestratedRunPreparer.prepare(
+                        run.identity.tenantId(),
+                        run.identity.userId(),
+                        run.clientTaskId,
+                        Map.of(),
+                        run.agentId,
+                        run.snapshot,
+                        AgentRuntimeSurface.PUBLIC);
+                run.prepared = prepared;
+                return prepared;
+            } catch (RuntimeException e) {
+                recordProtocolFailure(run.identity, run.clientTaskId, run.agentId, e);
+                throw e;
+            }
         }
     }
 
@@ -402,6 +455,7 @@ public class PublicAgentProtocolService {
             }
             run.persistedTerminal = true;
         }
+        recordProtocolTerminal(run, reason, errorCode);
         turnRecorder.finishAssistantTurn(
                 run.identity,
                 run.clientTaskId,
@@ -453,6 +507,66 @@ public class PublicAgentProtocolService {
         return out;
     }
 
+    private void recordProtocolFailure(
+            PublicAgentIdentity identity, String taskId, String agentId, RuntimeException error) {
+        if (auditSupport == null || taskId == null || taskId.isBlank()) {
+            return;
+        }
+        AgentRunAuditContext context = protocolContext(identity, taskId, agentId);
+        context.setAgentName(auditSupport.snapshotName(agentId));
+        context.setSandboxMode(auditSupport.snapshotSandboxMode(agentId));
+        auditSupport.recordPreStreamFailure(context, error);
+    }
+
+    private void recordProtocolCanceled(PublicAgentIdentity identity, String taskId) {
+        if (auditSupport == null) {
+            return;
+        }
+        auditSupport.recordCanceled(protocolContext(identity, taskId, null), "cancelled");
+    }
+
+    private void recordProtocolTerminal(ProtocolRunContext run, FinishReason reason, String errorCode) {
+        if (auditSupport == null || run == null) {
+            return;
+        }
+        AgentRunAuditContext context = run.auditContext;
+        if (context == null) {
+            context = protocolContext(run.identity, run.clientTaskId, run.agentId);
+            context.setAgentName(auditSupport.snapshotName(run.agentId));
+            context.setSandboxMode(auditSupport.snapshotSandboxMode(run.agentId));
+        }
+        if (reason == FinishReason.ABORTED) {
+            auditSupport.submit(context, AgentRunAuditContext.STATUS_CANCELED, errorCode);
+            return;
+        }
+        if (reason == FinishReason.ERROR || reason == FinishReason.TIMEOUT) {
+            auditSupport.submit(context, AgentRunAuditContext.STATUS_FAILED, errorCode);
+            return;
+        }
+        if (reason == FinishReason.ASKING) {
+            auditSupport.submit(context, AgentRunAuditContext.STATUS_COMPLETED, "agui_interrupt");
+            return;
+        }
+        auditSupport.submit(context, AgentRunAuditContext.STATUS_COMPLETED, errorCode);
+    }
+
+    private static AgentRunAuditContext protocolContext(
+            PublicAgentIdentity identity, String taskId, String agentId) {
+        AgentRunAuditContext context = new AgentRunAuditContext();
+        context.setRunId(taskId);
+        context.setSessionId(taskId);
+        context.setSource(AgentSessionSource.AGENT_PROTOCOL);
+        context.setAgentId(agentId);
+        context.setAgentName(agentId);
+        context.setStartedAt(Instant.now());
+        context.setTurnId(UUID.randomUUID().toString());
+        if (identity != null) {
+            context.setApiKeyId(identity.apiKeyId());
+            context.setEndUserId(identity.userId());
+        }
+        return context;
+    }
+
     private static Map<String, Object> sanitizeContext(Map<String, Object> context) {
         if (context == null || context.isEmpty()) {
             return Map.of();
@@ -472,6 +586,7 @@ public class PublicAgentProtocolService {
         private volatile PreparedRun prepared;
         private volatile boolean persistedTerminal;
         private volatile Disposable terminalWatch;
+        private volatile AgentRunAuditContext auditContext;
 
         private ProtocolRunContext(
                 PublicAgentIdentity identity,

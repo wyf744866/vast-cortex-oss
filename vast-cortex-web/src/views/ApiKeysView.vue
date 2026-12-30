@@ -20,10 +20,11 @@ import {
   type DataTableColumns,
 } from 'naive-ui'
 import { h, onMounted, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 const message = useMessage()
 const route = useRoute()
+const router = useRouter()
 const dialog = useDialog()
 
 const items = ref<ApiKeyItem[]>([])
@@ -87,6 +88,17 @@ const columns: DataTableColumns<ApiKeyItem> = [
             },
           },
           '查看',
+        ),
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'row-act row-act-default',
+            onClick: () => {
+              void router.push({ name: 'usage', query: { apiKeyName: row.name } })
+            },
+          },
+          '查看用量',
         ),
         h(
           'button',

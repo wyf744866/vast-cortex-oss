@@ -5,6 +5,7 @@ import cn.com.vastbase.vastcortex.agent.definition.turn.AgentPromptMiddleware;
 import cn.com.vastbase.vastcortex.agent.toolscope.filter.ToolScopeMiddleware;
 import cn.com.vastbase.vastcortex.agent.skill.assemble.SkillToolGroupAssembler;
 import cn.com.vastbase.vastcortex.agent.skill.load.SkillToolGroupMiddleware;
+import cn.com.vastbase.vastcortex.agent.usage.UsageAuditMiddleware;
 import cn.com.vastbase.vastcortex.agent.toolscope.sync.CorpusToolkitSync;
 import cn.com.vastbase.vastcortex.agent.toolscope.sync.RemoteKnowledgeToolkitSync;
 import cn.com.vastbase.vastcortex.llm.agentscope.AgentScopeModelFactory;
@@ -114,7 +115,8 @@ public class HarnessAgentConfiguration {
             AgentProperties properties,
             OverlaySkillCatalog catalog,
             ObjectProvider<PostgresAgentStateStore> postgresAgentStateStore,
-            AgentSandboxFilesystemFactory sandboxFilesystemFactory) throws IOException {
+            AgentSandboxFilesystemFactory sandboxFilesystemFactory,
+            UsageAuditMiddleware usageAuditMiddleware) throws IOException {
         Files.createDirectories(properties.workspacePath());
         syncWorkspaceAgentsMd(properties.workspacePath());
         rejectWorkspaceMcpServers(properties.workspacePath(), toolsJsonSupport);
@@ -140,7 +142,8 @@ public class HarnessAgentConfiguration {
                 agentPromptMiddleware,
                 agentToolScopeMiddleware,
                 skillToolGroupMiddleware,
-                sandboxFilesystemFactory);
+                sandboxFilesystemFactory,
+                usageAuditMiddleware);
     }
 
     /**

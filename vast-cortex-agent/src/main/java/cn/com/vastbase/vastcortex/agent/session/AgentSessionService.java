@@ -20,6 +20,8 @@ import cn.com.vastbase.vastcortex.agent.session.history.model.SessionModelBindin
 import cn.com.vastbase.vastcortex.agent.session.history.service.AgentSessionHistoryService;
 import cn.com.vastbase.vastcortex.agent.session.scenario.ScenarioSkillResolver;
 import cn.com.vastbase.vastcortex.agent.skill.load.SkillAutoLoader;
+import cn.com.vastbase.vastcortex.agent.usage.AgentRunAuditContext;
+import cn.com.vastbase.vastcortex.agent.usage.AgentRunAuditSupport;
 import cn.com.vastbase.vastcortex.common.exception.VastCortexBadRequestException;
 import cn.com.vastbase.vastcortex.common.exception.VastCortexLLMUnavailableException;
 import cn.com.vastbase.vastcortex.llm.gateway.chat.ChatGateway;
@@ -85,6 +87,7 @@ public class AgentSessionService {
     private final AgentMcpBinder agentMcpBinder;
     private final RemoteMcpService remoteMcpService;
     private final AguiTurnRunner aguiTurnRunner;
+    private final AgentRunAuditSupport auditSupport;
 
     public AgentSessionService(
             HarnessAgent harnessAgent,
@@ -101,6 +104,41 @@ public class AgentSessionService {
             AgentMcpBinder agentMcpBinder,
             RemoteMcpService remoteMcpService,
             AguiTurnRunner aguiTurnRunner) {
+        this(
+                harnessAgent,
+                assembler,
+                chatGateway,
+                scenarioSkillResolver,
+                skillAutoLoader,
+                historyService,
+                modelConfigService,
+                definitionService,
+                snapshotService,
+                orchestratedRunPreparer,
+                knowledgeActivator,
+                agentMcpBinder,
+                remoteMcpService,
+                aguiTurnRunner,
+                null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public AgentSessionService(
+            HarnessAgent harnessAgent,
+            RuntimeContextAssembler assembler,
+            ChatGateway chatGateway,
+            ScenarioSkillResolver scenarioSkillResolver,
+            SkillAutoLoader skillAutoLoader,
+            AgentSessionHistoryService historyService,
+            ModelConfigService modelConfigService,
+            AgentDefinitionService definitionService,
+            AgentDefinitionSnapshotService snapshotService,
+            OrchestratedRunPreparer orchestratedRunPreparer,
+            KnowledgeGroupActivator knowledgeActivator,
+            AgentMcpBinder agentMcpBinder,
+            RemoteMcpService remoteMcpService,
+            AguiTurnRunner aguiTurnRunner,
+            AgentRunAuditSupport auditSupport) {
         this.probeHarnessAgent = harnessAgent;
         this.assembler = assembler;
         this.chatGateway = chatGateway;
@@ -116,6 +154,7 @@ public class AgentSessionService {
         this.agentMcpBinder = agentMcpBinder;
         this.remoteMcpService = remoteMcpService;
         this.aguiTurnRunner = Objects.requireNonNull(aguiTurnRunner, "aguiTurnRunner");
+        this.auditSupport = auditSupport;
     }
 
     /**
@@ -127,6 +166,20 @@ public class AgentSessionService {
         String userId = request.userId();
         String sessionId = request.sessionId();
         String runId = requireNonBlank(request.runId(), MISSING_RUN_ID);
+        try {
+            return openTurnInternal(request, tenantId, userId, sessionId, runId);
+        } catch (RuntimeException e) {
+            recordConsoleFailure(runId, sessionId, userId, request.agentId(), e);
+            throw e;
+        }
+    }
+
+    private AgentSessionTurnOutcome openTurnInternal(
+            AgentSessionTurnRequest request,
+            String tenantId,
+            String userId,
+            String sessionId,
+            String runId) {
         String requestAgentId = normalizeId(request.agentId());
         String requestScenarioId = normalizeId(request.scenarioId());
         String requestModelId = normalizeId(request.modelId());
@@ -229,6 +282,9 @@ public class AgentSessionService {
                 .put(AgentMcpScope.class, new AgentMcpScope(probeMcps))
                 .put(SkillFilter.class, skillFilter)
                 .build();
+        if (auditSupport != null) {
+            auditSupport.bindConsoleProbe(runtimeContext, input.getRunId(), sessionId, userId);
+        }
         runtimeContext = skillAutoLoader.ensureForScenario(
                 probeHarnessAgent,
                 probeHarnessAgent.getToolkit(),
@@ -272,6 +328,16 @@ public class AgentSessionService {
         RuntimeContext runtimeContext = RuntimeContext.builder(preparedCtx)
                 .sessionId(sessionId)
                 .build();
+        if (auditSupport != null) {
+            auditSupport.bindConsoleOrchestrated(
+                    runtimeContext,
+                    input.getRunId(),
+                    sessionId,
+                    userId,
+                    agentId,
+                    resolveAgentName(agentId),
+                    snapshot);
+        }
         runtimeContext = knowledgeActivator.activate(
                 prepared.shell(), prepared.shell().getToolkit(), runtimeContext);
         runtimeContext = skillAutoLoader.ensureForIntent(
@@ -431,6 +497,41 @@ public class AgentSessionService {
             throw new VastCortexBadRequestException(message);
         }
         return value.trim();
+    }
+
+    private void recordConsoleFailure(
+            String runId, String sessionId, String userId, String agentId, RuntimeException error) {
+        if (auditSupport == null) {
+            return;
+        }
+        AgentRunAuditContext context = new AgentRunAuditContext();
+        context.setRunId(runId);
+        context.setSessionId(sessionId);
+        context.setSource(AgentSessionSource.CONSOLE);
+        context.setUserId(userId);
+        if (agentId == null || agentId.isBlank()) {
+            context.setAgentId(cn.com.vastbase.vastcortex.agent.definition.AgentDefinitionConstants.PROBE_AGENT_ID);
+            context.setAgentName(cn.com.vastbase.vastcortex.agent.definition.AgentDefinitionConstants.PROBE_AGENT_ID);
+            context.setSandboxMode("LOCAL");
+        } else {
+            context.setAgentId(agentId.trim());
+            context.setAgentName(resolveAgentName(agentId.trim()));
+            context.setSandboxMode(auditSupport.snapshotSandboxMode(agentId.trim()));
+        }
+        auditSupport.recordPreStreamFailure(context, error);
+    }
+
+    private String resolveAgentName(String agentId) {
+        if (agentId == null || agentId.isBlank() || definitionService == null) {
+            return agentId;
+        }
+        try {
+            return definitionService.findById(agentId)
+                    .map(view -> view.name() == null || view.name().isBlank() ? agentId : view.name())
+                    .orElse(agentId);
+        } catch (RuntimeException e) {
+            return agentId;
+        }
     }
 
     private static String normalizeId(String raw) {

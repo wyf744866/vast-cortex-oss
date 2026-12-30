@@ -12,6 +12,7 @@ import cn.com.vastbase.vastcortex.agent.sandbox.runtime.AgentSandboxFilesystemFa
 import cn.com.vastbase.vastcortex.agent.definition.turn.AgentPromptMiddleware;
 import cn.com.vastbase.vastcortex.agent.toolscope.filter.ToolScopeMiddleware;
 import cn.com.vastbase.vastcortex.agent.skill.load.SkillToolGroupMiddleware;
+import cn.com.vastbase.vastcortex.agent.usage.UsageAuditMiddleware;
 import cn.com.vastbase.vastcortex.llm.agentscope.AgentScopeModelFactory;
 import cn.com.vastbase.vastcortex.agent.skill.catalog.OverlaySkillCatalog;
 import io.agentscope.core.state.AgentStateStore;
@@ -59,6 +60,7 @@ public final class HarnessSharedRuntime {
     private final ToolScopeMiddleware agentToolScopeMiddleware;
     private final SkillToolGroupMiddleware knowledgeSkillToolGroupMiddleware;
     private final AgentSandboxFilesystemFactory sandboxFilesystemFactory;
+    private final UsageAuditMiddleware usageAuditMiddleware;
 
     public HarnessSharedRuntime(
             AgentScopeModelFactory modelFactory,
@@ -82,6 +84,7 @@ public final class HarnessSharedRuntime {
                 agentPromptMiddleware,
                 agentToolScopeMiddleware,
                 knowledgeSkillToolGroupMiddleware,
+                null,
                 null);
     }
 
@@ -97,6 +100,34 @@ public final class HarnessSharedRuntime {
             ToolScopeMiddleware agentToolScopeMiddleware,
             SkillToolGroupMiddleware knowledgeSkillToolGroupMiddleware,
             AgentSandboxFilesystemFactory sandboxFilesystemFactory) {
+        this(
+                modelFactory,
+                sessionMaxTokens,
+                toolkit,
+                toolsConfig,
+                workspaceRoot,
+                catalog,
+                stateStore,
+                agentPromptMiddleware,
+                agentToolScopeMiddleware,
+                knowledgeSkillToolGroupMiddleware,
+                sandboxFilesystemFactory,
+                null);
+    }
+
+    public HarnessSharedRuntime(
+            AgentScopeModelFactory modelFactory,
+            IntSupplier sessionMaxTokens,
+            Toolkit toolkit,
+            ToolsConfig toolsConfig,
+            Path workspaceRoot,
+            OverlaySkillCatalog catalog,
+            AgentStateStore stateStore,
+            AgentPromptMiddleware agentPromptMiddleware,
+            ToolScopeMiddleware agentToolScopeMiddleware,
+            SkillToolGroupMiddleware knowledgeSkillToolGroupMiddleware,
+            AgentSandboxFilesystemFactory sandboxFilesystemFactory,
+            UsageAuditMiddleware usageAuditMiddleware) {
         this.modelFactory = Objects.requireNonNull(modelFactory, "modelFactory");
         this.sessionMaxTokens = Objects.requireNonNull(sessionMaxTokens, "sessionMaxTokens");
         this.toolkit = Objects.requireNonNull(toolkit, "toolkit");
@@ -110,6 +141,7 @@ public final class HarnessSharedRuntime {
         this.knowledgeSkillToolGroupMiddleware = Objects.requireNonNull(
                 knowledgeSkillToolGroupMiddleware, "knowledgeSkillToolGroupMiddleware");
         this.sandboxFilesystemFactory = sandboxFilesystemFactory;
+        this.usageAuditMiddleware = usageAuditMiddleware;
     }
 
     public Toolkit toolkit() {
@@ -304,9 +336,11 @@ public final class HarnessSharedRuntime {
                 .enableSkillManageTool(false)
                 .middleware(agentPromptMiddleware)
                 .middleware(agentToolScopeMiddleware)
-                .middleware(knowledgeSkillToolGroupMiddleware)
-                .skillRepository(catalog.bundled())
-                .stateStore(stateStore);
+                .middleware(knowledgeSkillToolGroupMiddleware);
+        if (usageAuditMiddleware != null) {
+            builder.middleware(usageAuditMiddleware);
+        }
+        builder.skillRepository(catalog.bundled()).stateStore(stateStore);
         applyFilesystem(builder, probe, surface, harnessSpec);
         // tools.json 与 runtime 限额正交：probe 套 tools.json；runtime 非 null 才装配限额。
         if (probe) {

@@ -12,12 +12,15 @@ import cn.com.vastbase.vastcortex.llm.model.ModelConfig;
 import cn.com.vastbase.vastcortex.llm.model.ModelType;
 import cn.com.vastbase.vastcortex.llm.model.SystemModelAliases;
 import cn.com.vastbase.vastcortex.llm.service.SystemModelService;
+import cn.com.vastbase.vastcortex.llm.gateway.usage.TokenUsage;
 import cn.com.vastbase.vastcortex.llm.support.OcrUpstreamSupport;
 import cn.com.vastbase.vastcortex.llm.support.UpstreamEndpoint;
+import cn.com.vastbase.vastcortex.platform.usage.model.UsageAuditConstants;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 
@@ -48,37 +51,90 @@ public class InferenceGatewayProxy {
     private final int rateLimitPerMinute;
     private final Duration readTimeout;
     private final HttpClient httpClient;
+    private final GatewayUsageRecorder usageRecorder;
 
     public InferenceGatewayProxy(SystemModelService systemModelService,
                                  GatewayRateLimiter rateLimiter,
                                  LlmProperties llmProperties) {
+        this(systemModelService, rateLimiter, llmProperties, null);
+    }
+
+    @Autowired
+    public InferenceGatewayProxy(SystemModelService systemModelService,
+                                 GatewayRateLimiter rateLimiter,
+                                 LlmProperties llmProperties,
+                                 GatewayUsageRecorder usageRecorder) {
         this.systemModelService = systemModelService;
         this.rateLimiter = rateLimiter;
         this.rateLimitPerMinute = llmProperties.getGatewayRateLimitPerMinute();
         this.readTimeout = llmProperties.getReadTimeout();
         this.httpClient = GatewayProxySupport.newHttpClient(llmProperties.getConnectTimeout());
+        this.usageRecorder = usageRecorder;
     }
 
     public ResponseEntity<byte[]> proxyEmbeddings(HttpServletRequest request) {
-        return forwardJson(request, SystemModelAliases.EMBEDDING, ModelType.EMBEDDING);
+        return meter(request, UsageAuditConstants.ENDPOINT_EMBEDDINGS, SystemModelAliases.EMBEDDING,
+                capture -> forwardJson(
+                        request, SystemModelAliases.EMBEDDING, ModelType.EMBEDDING, capture));
     }
 
     public ResponseEntity<byte[]> proxyRerank(HttpServletRequest request) {
-        return forwardJson(request, SystemModelAliases.RERANK, ModelType.RERANK);
+        return meter(request, UsageAuditConstants.ENDPOINT_RERANK, SystemModelAliases.RERANK,
+                capture -> forwardJson(request, SystemModelAliases.RERANK, ModelType.RERANK, capture));
     }
 
     public ResponseEntity<byte[]> proxyOcr(HttpServletRequest request) {
-        String project = GatewayProxySupport.projectAndRateLimit(request, rateLimiter, rateLimitPerMinute);
-        ModelConfig config = requireBound(SystemModelAliases.OCR, project, ModelType.OCR);
-        if (config.resolveOcrStyle().isOpenai()) {
-            return forwardJsonAlreadyLimited(request, config, SystemModelAliases.OCR, ModelType.OCR);
-        }
-        return forwardOcrMultipart(request, config);
+        return meter(request, UsageAuditConstants.ENDPOINT_OCR, SystemModelAliases.OCR, capture -> {
+            String project = GatewayProxySupport.projectAndRateLimit(request, rateLimiter, rateLimitPerMinute);
+            ModelConfig config = requireBound(SystemModelAliases.OCR, project, ModelType.OCR);
+            if (capture != null) {
+                capture.setLastConfig(config);
+            }
+            if (config.resolveOcrStyle().isOpenai()) {
+                return forwardJsonAlreadyLimited(request, config, SystemModelAliases.OCR, ModelType.OCR);
+            }
+            return forwardOcrMultipart(request, config);
+        });
     }
 
-    private ResponseEntity<byte[]> forwardJson(HttpServletRequest request, String alias, ModelType expectedType) {
+    private ResponseEntity<byte[]> meter(
+            HttpServletRequest request,
+            String endpoint,
+            String alias,
+            java.util.function.Function<GatewayUsageRecorder.Capture, ResponseEntity<byte[]>> action) {
+        GatewayUsageRecorder.Capture capture = usageRecorder == null
+                ? null
+                : usageRecorder.begin(request, endpoint, alias, false);
+        try {
+            ResponseEntity<byte[]> response = action.apply(capture);
+            if (usageRecorder != null) {
+                int status = response.getStatusCode().value();
+                TokenUsage usage = usageRecorder.parseUsage(response.getBody());
+                if (status >= 200 && status < 300) {
+                    usageRecorder.succeed(capture, null, status, usage);
+                } else {
+                    usageRecorder.fail(capture, null, status, "upstream_error", usage);
+                }
+            }
+            return response;
+        } catch (RuntimeException e) {
+            if (usageRecorder != null) {
+                usageRecorder.failFromException(capture, null, e);
+            }
+            throw e;
+        }
+    }
+
+    private ResponseEntity<byte[]> forwardJson(
+            HttpServletRequest request,
+            String alias,
+            ModelType expectedType,
+            GatewayUsageRecorder.Capture capture) {
         String project = GatewayProxySupport.projectAndRateLimit(request, rateLimiter, rateLimitPerMinute);
         ModelConfig config = requireBound(alias, project, expectedType);
+        if (capture != null) {
+            capture.setLastConfig(config);
+        }
         return forwardJsonAlreadyLimited(request, config, alias, expectedType);
     }
 

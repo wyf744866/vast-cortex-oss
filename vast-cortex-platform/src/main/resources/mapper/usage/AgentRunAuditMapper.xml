@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.com.vastbase.vastcortex.platform.usage.mapper.AgentRunAuditMapper">
+
+    <select id="summarize" resultType="map">
+        SELECT COUNT(*) AS total_runs,
+               SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END) AS success_runs,
+               SUM(total_tokens) AS total_tokens,
+               AVG(latency_ms) AS avg_latency_ms
+        FROM vast_cortex.vc_agent_run_audit
+        WHERE started_at &gt;= #{from} AND started_at &lt;= #{to}
+        <if test="userId != null and userId != ''">
+            AND user_id = #{userId}
+        </if>
+    </select>
+
+    <select id="trendByDay" resultType="map">
+        SELECT CAST(started_at AS DATE) AS bucket_day,
+               COUNT(*) AS runs,
+               SUM(total_tokens) AS total_tokens
+        FROM vast_cortex.vc_agent_run_audit
+        WHERE started_at &gt;= #{from} AND started_at &lt;= #{to}
+        <if test="userId != null and userId != ''">
+            AND user_id = #{userId}
+        </if>
+        GROUP BY CAST(started_at AS DATE)
+        ORDER BY bucket_day
+    </select>
+
+    <select id="rankByAgent" resultType="map">
+        SELECT COALESCE(MAX(agent_name), agent_id) AS name,
+               agent_id AS agent_id,
+               COUNT(*) AS runs,
+               SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END) AS success_runs,
+               SUM(total_tokens) AS total_tokens,
+               AVG(latency_ms) AS avg_latency_ms
+        FROM vast_cortex.vc_agent_run_audit
+        WHERE started_at &gt;= #{from} AND started_at &lt;= #{to}
+        <if test="userId != null and userId != ''">
+            AND user_id = #{userId}
+        </if>
+        GROUP BY agent_id
+        ORDER BY runs DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="rankByUser" resultType="map">
+        SELECT user_id AS name,
+               COUNT(*) AS runs,
+               SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END) AS success_runs,
+               SUM(total_tokens) AS total_tokens,
+               AVG(latency_ms) AS avg_latency_ms
+        FROM vast_cortex.vc_agent_run_audit
+        WHERE started_at &gt;= #{from} AND started_at &lt;= #{to}
+          AND user_id IS NOT NULL
+        GROUP BY user_id
+        ORDER BY runs DESC
+        LIMIT #{limit}
+    </select>
+
+    <!-- 用量日志到期物理删除：追加型审计，作为「不做物理删除」推荐项的产品例外。 -->
+    <delete id="deleteExpired">
+        DELETE FROM vast_cortex.vc_agent_run_audit
+        WHERE id IN (
+            SELECT id FROM (
+                SELECT id FROM vast_cortex.vc_agent_run_audit
+                WHERE started_at &lt; #{cutoff}
+                LIMIT #{limit}
+            ) expired
+        )
+    </delete>
+</mapper>

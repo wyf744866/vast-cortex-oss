@@ -18,6 +18,8 @@ import cn.com.vastbase.vastcortex.agent.toolscope.activate.KnowledgeGroupActivat
 import cn.com.vastbase.vastcortex.agent.session.history.model.AgentSessionSource;
 import cn.com.vastbase.vastcortex.agent.session.history.model.SessionAgentBinding;
 import cn.com.vastbase.vastcortex.agent.skill.load.SkillAutoLoader;
+import cn.com.vastbase.vastcortex.agent.usage.AgentRunAuditContext;
+import cn.com.vastbase.vastcortex.agent.usage.AgentRunAuditSupport;
 import cn.com.vastbase.vastcortex.common.exception.VastCortexBadRequestException;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.agui.model.RunAgentInput;
@@ -49,6 +51,7 @@ public class PublicAguiRunService {
     private final KnowledgeGroupActivator knowledgeActivator;
     private final SkillAutoLoader skillAutoLoader;
     private final AguiTurnRunner aguiTurnRunner;
+    private final AgentRunAuditSupport auditSupport;
 
     public PublicAguiRunService(
             PublicAgentAccessGuard accessGuard,
@@ -60,6 +63,31 @@ public class PublicAguiRunService {
             KnowledgeGroupActivator knowledgeActivator,
             SkillAutoLoader skillAutoLoader,
             AguiTurnRunner aguiTurnRunner) {
+        this(
+                accessGuard,
+                storeSessionKeyCodec,
+                turnRecorder,
+                snapshotService,
+                orchestratedRunPreparer,
+                assembler,
+                knowledgeActivator,
+                skillAutoLoader,
+                aguiTurnRunner,
+                null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public PublicAguiRunService(
+            PublicAgentAccessGuard accessGuard,
+            PublicStoreSessionKeyCodec storeSessionKeyCodec,
+            PublicAgentTurnRecorder turnRecorder,
+            AgentDefinitionSnapshotService snapshotService,
+            OrchestratedRunPreparer orchestratedRunPreparer,
+            RuntimeContextAssembler assembler,
+            KnowledgeGroupActivator knowledgeActivator,
+            SkillAutoLoader skillAutoLoader,
+            AguiTurnRunner aguiTurnRunner,
+            AgentRunAuditSupport auditSupport) {
         this.accessGuard = accessGuard;
         this.storeSessionKeyCodec = storeSessionKeyCodec;
         this.turnRecorder = turnRecorder;
@@ -70,13 +98,24 @@ public class PublicAguiRunService {
         this.skillAutoLoader =
                 Objects.requireNonNull(skillAutoLoader, "skillAutoLoader");
         this.aguiTurnRunner = Objects.requireNonNull(aguiTurnRunner, "aguiTurnRunner");
+        this.auditSupport = auditSupport;
     }
 
     public PublicAguiRunOutcome open(
             PublicAgentIdentity identity, String pathAgentId, RunAgentInput input) {
+        try {
+            return openInternal(identity, pathAgentId, input);
+        } catch (RuntimeException e) {
+            recordPublicFailure(identity, pathAgentId, input, e);
+            throw e;
+        }
+    }
+
+    private PublicAguiRunOutcome openInternal(
+            PublicAgentIdentity identity, String pathAgentId, RunAgentInput input) {
         Objects.requireNonNull(identity, "identity");
         Objects.requireNonNull(input, "input");
-        accessGuard.requireCallable(pathAgentId);
+        String agentName = accessGuard.requireCallable(pathAgentId).name();
         String clientThreadId = requireNonBlank(input.getThreadId(), MISSING_THREAD_ID);
         String runId = requireNonBlank(input.getRunId(), MISSING_RUN_ID);
         if (clientThreadId.length() > PublicAgentConstants.CLIENT_SESSION_ID_MAX_LENGTH) {
@@ -121,6 +160,18 @@ public class PublicAguiRunService {
         RuntimeContext runtimeContext = RuntimeContext.builder(preparedCtx)
                 .sessionId(storeThreadId)
                 .build();
+        if (auditSupport != null) {
+            auditSupport.bindPublic(
+                    runtimeContext,
+                    runId,
+                    clientThreadId,
+                    AgentSessionSource.AGUI,
+                    pathAgentId,
+                    agentName,
+                    snapshot,
+                    identity.apiKeyId(),
+                    identity.userId());
+        }
         runtimeContext = knowledgeActivator.activate(
                 prepared.shell(), prepared.shell().getToolkit(), runtimeContext);
         runtimeContext = skillAutoLoader.ensureForIntent(
@@ -175,6 +226,31 @@ public class PublicAguiRunService {
                 .forwardedProps(input.getForwardedProps())
                 .resume(input.getResume())
                 .build();
+    }
+
+    private void recordPublicFailure(
+            PublicAgentIdentity identity,
+            String pathAgentId,
+            RunAgentInput input,
+            RuntimeException error) {
+        if (auditSupport == null || input == null || input.getRunId() == null || input.getRunId().isBlank()) {
+            return;
+        }
+        AgentRunAuditContext context = new AgentRunAuditContext();
+        context.setRunId(input.getRunId().trim());
+        context.setSessionId(input.getThreadId());
+        context.setSource(AgentSessionSource.AGUI);
+        context.setAgentId(pathAgentId);
+        context.setAgentName(pathAgentId);
+        if (auditSupport != null) {
+            context.setAgentName(auditSupport.snapshotName(pathAgentId));
+            context.setSandboxMode(auditSupport.snapshotSandboxMode(pathAgentId));
+        }
+        if (identity != null) {
+            context.setApiKeyId(identity.apiKeyId());
+            context.setEndUserId(identity.userId());
+        }
+        auditSupport.recordPreStreamFailure(context, error);
     }
 
     private static String requireNonBlank(String value, String message) {

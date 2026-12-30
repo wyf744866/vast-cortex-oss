@@ -53,6 +53,9 @@ vast-cortex:
   auth:
     # 可选。非空优先；为空则从库加载或首启自动生成并落库（见 VcAuthSecretResolver）。
     jwt-secret: ${VAST_CORTEX_AUTH_JWT_SECRET:}
+  usage:
+    # 用量与 Agent Run 审计保留天数；<=0 关闭自动清理
+    retention-days: ${VAST_CORTEX_USAGE_RETENTION_DAYS:90}
   llm:
     # API Key 加密主密钥（Base64，解码后须 32 字节）。可选：为空则首启写入 vc_auth_secret(id=llm-crypto)。
     crypto-key: ${VAST_CORTEX_LLM_CRYPTO_KEY:}
